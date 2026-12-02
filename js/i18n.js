@@ -206,6 +206,9 @@
     "(정답 포함)": "(with answers)", " (정답 포함)": " (with answers)",
     // 오늘의 추천
     "개념 학습 · ": "Concepts · ", " · 객관식 문제 풀기": " · Multiple choice", " · 출력 예측 도전": " · Output prediction", "코딩 실습 · ": "Coding · ",
+    // QR코드
+    "📱 휴대폰으로 접속하기": "📱 Open on your phone", "QR코드를 찍으면 이 사이트가 바로 열려요": "Scan the QR code to open this site", "⛶ 크게 보기": "⛶ Enlarge", "QR코드 크게 보기": "Enlarge QR code", "사이트 접속 QR코드": "QR code for this site",
+    "휴대폰 카메라로 QR코드를 찍어 접속하세요": "Scan with your phone camera to open the site", "화면을 누르거나 Esc를 누르면 닫혀요": "Click anywhere or press Esc to close",
     // 캐릭터
     "학습 도우미 파이": "Study buddy Pi",
     // 음성 안내 토스트
@@ -249,8 +252,8 @@
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (HANGUL.test(n.nodeValue) && !n.parentElement.closest(SKIP) ? 1 : 3) });
     const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
     nodes.forEach((n) => { const v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; });
-    const els = root.querySelectorAll ? [root, ...root.querySelectorAll("[placeholder],[title],[aria-label]")] : [root];
-    els.forEach((el) => ["placeholder", "title", "aria-label"].forEach((a) => { const v = el.getAttribute?.(a); if (v && HANGUL.test(v) && !el.closest("[data-notr]")) el.setAttribute(a, tr(v)); }));
+    const els = root.querySelectorAll ? [root, ...root.querySelectorAll("[placeholder],[title],[aria-label],img[alt]")] : [root];
+    els.forEach((el) => ["placeholder", "title", "aria-label", "alt"].forEach((a) => { const v = el.getAttribute?.(a); if (v && HANGUL.test(v) && !el.closest("[data-notr]")) el.setAttribute(a, tr(v)); }));
   }
   let mo = null;
   function watch() {

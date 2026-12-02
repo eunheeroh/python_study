@@ -325,6 +325,20 @@
   const CATS = { 1: ["setup", "개발 환경"], 2: ["basic", "기초 문법"], 3: ["basic", "기초 문법"], 4: ["flow", "제어 구조"], 5: ["flow", "제어 구조"], 6: ["flow", "제어 구조"], 7: ["data", "자료 구조"], 8: ["func", "함수"], 9: ["data", "자료 구조"] };
   const catOf = (id) => { const c = CATS[id] || ["basic", "파이썬"]; return { key: c[0], label: c[1] }; };
 
+  /* 사이트 접속 QR코드 (수업 중 빔 화면에 크게 띄워 학생들이 휴대폰으로 접속) */
+  const SITE_URL = "https://pythonstudy-swart.vercel.app/";
+  function showQR() {
+    if ($(".qr-overlay")) return;
+    const o = document.createElement("div");
+    o.className = "qr-overlay"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", "QR코드 크게 보기");
+    o.innerHTML = `<div class="qr-big"><img src="img/qr.png" alt="사이트 접속 QR코드"><div class="qr-big-title">휴대폰 카메라로 QR코드를 찍어 접속하세요</div><div class="qr-big-url" data-notr>${esc(SITE_URL)}</div><div class="muted" style="font-size:13px">화면을 누르거나 Esc를 누르면 닫혀요</div></div>`;
+    const close = () => { o.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    o.onclick = close; document.addEventListener("keydown", onKey);
+    document.body.appendChild(o);
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest("#qrOpen, #qrBig")) showQR(); });
+
   /* 다음에 할 학습 추천: 앞 장부터 개념 → 객관식 → 출력 예측 → 코딩 순서로 아직 안 한 것 */
   function nextStep() {
     for (const c of CHAPTERS) {
@@ -380,6 +394,16 @@
       ${(() => { const n = nextStep(); return `<div class="today card">
         ${Mascot.coach(n ? "idle" : "cheer", n ? `<span class="muted" style="font-size:13px">오늘의 추천 학습</span><div class="today-title">${esc(n.text)}</div><div class="muted" style="font-size:14px">${esc(Mascot.tip())}</div>` : `<div class="today-title">모든 학습을 끝냈어요! 정말 대단해요.</div><div class="muted" style="font-size:14px">문제은행 모의고사로 실력을 점검해 보세요.</div>`, { size: 84, name: false })}
         <a class="btn primary" href="${n ? n.href : "#/bank"}">${n ? "바로 시작하기 →" : "모의고사 보러 가기 →"}</a></div>`; })()}
+
+      <div class="card qr-card">
+        <button class="qr-img" id="qrOpen" aria-label="QR코드 크게 보기"><img src="img/qr.png" alt="사이트 접속 QR코드" width="120" height="120"></button>
+        <div class="qr-text">
+          <span class="muted" style="font-size:13px">📱 휴대폰으로 접속하기</span>
+          <div class="today-title">QR코드를 찍으면 이 사이트가 바로 열려요</div>
+          <div class="muted qr-url" data-notr>${esc(SITE_URL)}</div>
+        </div>
+        <button class="btn" id="qrBig">⛶ 크게 보기</button>
+      </div>
 
       <div class="section-title"><h2>학습 방법</h2><span class="muted">각 장은 4단계로 구성되어 있어요</span></div>
       <div class="steps">
