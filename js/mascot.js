@@ -57,7 +57,7 @@
 
   function coach(mood, html, opts = {}) {
     const size = opts.size || 72;
-    return `<div class="coach ${opts.cls || ""}">${svg(mood, size)}<div class="bubble">${opts.name === false ? "" : `<b class="coach-name">파이</b>`}<div>${html}</div></div></div>`;
+    return `<div class="coach ${opts.cls || ""}">${svg(mood, size)}<div class="bubble"><div>${html}</div></div></div>`;
   }
 
   const TIPS = [
