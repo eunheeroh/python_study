@@ -34,18 +34,41 @@ function runPy(code, stdin) {
 const norm = (s) => String(s).replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+$/, "")).join("\n").replace(/\n+$/, "").replace(/^\n+/, "");
 
 let files = process.argv.slice(2);
-if (!files.length) files = fs.readdirSync(path.join(__dirname, "../data")).filter((f) => f.endsWith(".js")).map((f) => path.join(__dirname, "../data", f));
+if (!files.length) { const d = path.join(__dirname, "../data"), e = path.join(d, "en"); files = fs.readdirSync(d).filter((f) => f.endsWith(".js")).map((f) => path.join(d, f)).concat(fs.existsSync(e) ? fs.readdirSync(e).filter((f) => f.endsWith(".js")).map((f) => path.join(e, f)) : []); }
 let fail = 0;
 const bad = (m) => { fail++; console.log("  ✗ " + m); };
 
-for (const f of files) {
+const loadChapter = (f) => {
   const chapters = [];
-  const ctx = { registerChapter: (c) => chapters.push(c), String };
-  try { vm.runInNewContext(fs.readFileSync(f, "utf-8"), ctx, { filename: f }); }
+  const ctx = { registerChapter: (c) => chapters.push(c), registerChapterEN: (c) => chapters.push(c), String };
+  vm.runInNewContext(fs.readFileSync(f, "utf-8"), ctx, { filename: f });
+  return chapters;
+};
+for (const f of files) {
+  let chapters;
+  try { chapters = loadChapter(f); }
   catch (e) { console.log(`✗ ${f}: JS 문법 오류 → ${e.message}`); fail++; continue; }
   if (chapters.length !== 1) { bad(`${f}: registerChapter 호출이 1번이어야 함`); continue; }
   const ch = chapters[0];
-  console.log(`■ ${path.basename(f)} — Chapter ${ch.id} ${ch.title}`);
+  const isEN = /[\\/]en[\\/]/.test(path.resolve(f));
+  console.log(`■ ${isEN ? "en/" : ""}${path.basename(f)} — Chapter ${ch.id} ${ch.title}`);
+  // 영어판: 한국어판과 구조가 같아야 학습 기록(섹션 번호·문제 번호·코딩 id·정답 번호)이 두 언어에서 공유된다
+  if (isEN) {
+    if (!/registerChapterEN\s*\(/.test(fs.readFileSync(f, "utf-8"))) bad("영어판은 registerChapterEN({...})을 호출해야 함");
+    const ko = loadChapter(path.join(path.dirname(path.resolve(f)), "..", path.basename(f)))[0];
+    if (!ko) bad("대응하는 한국어판을 찾을 수 없음");
+    else {
+      if (ko.id !== ch.id) bad(`id 불일치 ${ch.id} vs ${ko.id}`);
+      if (ko.sections.length !== ch.sections.length) bad(`섹션 수 불일치 en ${ch.sections.length} vs ko ${ko.sections.length}`);
+      if (ko.quiz.length !== ch.quiz.length) bad(`객관식 수 불일치 en ${ch.quiz.length} vs ko ${ko.quiz.length}`);
+      ko.quiz.forEach((q, i) => { if (ch.quiz[i] && ch.quiz[i].answer !== q.answer) bad(`quiz ${i + 1}: 정답 번호 불일치 en ${ch.quiz[i].answer} vs ko ${q.answer}`); if (ch.quiz[i] && ch.quiz[i].options.length !== q.options.length) bad(`quiz ${i + 1}: 보기 수 불일치`); });
+      if (ko.predict.length !== ch.predict.length) bad(`출력예측 수 불일치 en ${ch.predict.length} vs ko ${ko.predict.length}`);
+      if (ko.coding.map((c) => c.id).join() !== ch.coding.map((c) => c.id).join()) bad(`코딩 id 불일치 en [${ch.coding.map((c) => c.id)}] vs ko [${ko.coding.map((c) => c.id)}]`);
+      if (ko.summaryPoints.length !== ch.summaryPoints.length) bad("summaryPoints 수 불일치");
+    }
+    const hangul = JSON.stringify(ch).match(/[가-힣]+/g);
+    if (hangul) console.log(`  (참고) 한글이 남아 있음: ${[...new Set(hangul)].slice(0, 12).join(", ")}${hangul.length > 12 ? " …" : ""}`);
+  }
   for (const k of ["id", "title", "short", "summary", "objectives", "sections", "summaryPoints", "quiz", "predict", "coding"]) if (ch[k] == null) bad(`필드 누락: ${k}`);
   const types = new Set(["p", "h", "code", "tip", "warn", "table", "list"]);
   (ch.sections || []).forEach((s, si) => {

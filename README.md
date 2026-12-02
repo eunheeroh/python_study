@@ -15,6 +15,8 @@ css/style.css       디자인
 js/py.js            브라우저 파이썬 실행 (Web Worker, 8초 시간제한)
 js/app.js           화면·라우팅·채점·진도 저장
 data/chN.js         장별 내용 (개념 sections / 객관식 quiz / 출력예측 predict / 코딩 coding)
+data/en/chN.js      영어판 (구조·문제 번호·코딩 id가 한국어판과 같아야 함)
+js/i18n.js          한국어↔English 화면 문구 사전과 언어 전환
 tools/check.js      내용 검증: node tools/check.js
 ```
 
@@ -22,3 +24,6 @@ tools/check.js      내용 검증: node tools/check.js
 `data/chN.js`를 편집한 뒤 `node tools/check.js`를 실행하세요. 코딩 문제 모범답안이 모든 테스트를 통과하는지,
 출력예측 정답과 예제의 교재 실행결과가 실제 파이썬 실행 결과와 같은지 자동으로 확인합니다.
 새 장을 추가하려면 `data/ch10.js`를 만들고 `index.html` 하단에 `<script src="data/ch10.js"></script>`를 추가합니다.
+
+## 영어판
+상단 🌐 버튼으로 한국어/English를 전환합니다. 한국어판 내용을 고치면 `data/en/chN.js`도 같이 고친 뒤 `node tools/check.js`로 두 판의 구조가 같은지 확인하세요.

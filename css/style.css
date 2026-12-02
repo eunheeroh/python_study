@@ -566,3 +566,12 @@ tr.speaking td { background: rgba(255, 212, 59, .22); }
 
 /* hidden 속성은 항상 숨김 (inline-flex 등으로 덮어쓰이지 않게) */
 [hidden] { display: none !important; }
+
+/* 언어 전환 버튼 */
+.lang-btn { margin-left: 8px; border: 1px solid var(--hairline-strong); background: var(--canvas); color: var(--ink); border-radius: var(--r-full); padding: 6px 14px; font-size: 13px; font-weight: 600; font-family: var(--font); cursor: pointer; white-space: nowrap; transition: var(--ease); }
+.lang-btn::before { content: "🌐 "; }
+.lang-btn:hover { border-color: var(--brand-green); color: var(--brand-green-dark); }
+@media (max-width: 1023px) { .lang-btn { margin-left: auto; } }
+
+html[lang="en"] .hero h1 { font-size: 34px; }
+@media (max-width: 767px) { html[lang="en"] .hero h1 { font-size: 26px; } }

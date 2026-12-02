@@ -3,8 +3,13 @@
   "use strict";
 
   /* ================= 데이터 등록 ================= */
-  const CHAPTERS = [];
-  window.registerChapter = (c) => { CHAPTERS.push(c); CHAPTERS.sort((a, b) => a.id - b.id); };
+  // 한국어판(KO)과 영어판(EN)을 따로 보관하고, 현재 언어에 맞는 쪽을 CHAPTERS에 넣는다.
+  // 두 판은 섹션·문제 번호와 코딩 id가 같아서 학습 기록을 그대로 함께 쓴다.
+  const CHAPTERS = [], KO = [], EN = {};
+  const LANG = () => (window.I18N ? I18N.lang : "ko");
+  const syncChapters = () => { CHAPTERS.length = 0; KO.slice().sort((a, b) => a.id - b.id).forEach((c) => CHAPTERS.push(LANG() === "en" && EN[c.id] ? EN[c.id] : c)); };
+  window.registerChapter = (c) => { KO.push(c); syncChapters(); };
+  window.registerChapterEN = (c) => { EN[c.id] = c; syncChapters(); };
   const chById = (id) => CHAPTERS.find((c) => c.id === Number(id));
 
   /* ================= 저장소 ================= */
@@ -364,8 +369,11 @@
         <div class="mockup" aria-hidden="true">
           <div class="mockup-mascot">${Mascot.svg(st.pct >= 100 ? "cheer" : "happy", 92)}</div>
           <div class="mockup-bar"><span class="dots"><i></i><i></i><i></i></span><span>hello.py</span></div>
-          <pre>${highlight(`# 나의 첫 파이썬 프로그램\nname = input("이름: ")\nfor i in range(3):\n    print(f"{i + 1}. 안녕, {name}!")`)}</pre>
-          <div class="mockup-out"><span class="prompt">$</span> python hello.py<br>이름: 파이썬<br>1. 안녕, 파이썬!<br>2. 안녕, 파이썬!<br>3. 안녕, 파이썬!</div>
+          ${LANG() === "en"
+            ? `<pre>${highlight(`# My first Python program\nname = input("Name: ")\nfor i in range(3):\n    print(f"{i + 1}. Hi, {name}!")`)}</pre>
+          <div class="mockup-out" data-notr><span class="prompt">$</span> python hello.py<br>Name: Python<br>1. Hi, Python!<br>2. Hi, Python!<br>3. Hi, Python!</div>`
+            : `<pre>${highlight(`# 나의 첫 파이썬 프로그램\nname = input("이름: ")\nfor i in range(3):\n    print(f"{i + 1}. 안녕, {name}!")`)}</pre>
+          <div class="mockup-out"><span class="prompt">$</span> python hello.py<br>이름: 파이썬<br>1. 안녕, 파이썬!<br>2. 안녕, 파이썬!<br>3. 안녕, 파이썬!</div>`}
         </div>
       </section>
 
@@ -442,8 +450,9 @@
     let bar = null, cur = null;
     if (synth) synth.addEventListener?.("voiceschanged", () => {});
     function voice() {
-      const vs = synth.getVoices().filter((v) => /^ko/i.test(v.lang));
-      for (const re of [/Google/i, /Natural|Online/i, /SunHi|InJoon|Heami|Yuna|Sora/i]) { const v = vs.find((x) => re.test(x.name)); if (v) return v; }
+      const en = LANG() === "en";
+      const vs = synth.getVoices().filter((v) => (en ? /^en[-_]US/i : /^ko/i).test(v.lang));
+      for (const re of en ? [/Natural|Online/i, /Google US/i, /Aria|Jenny|Guy|Samantha|Alex/i] : [/Google/i, /Natural|Online/i, /SunHi|InJoon|Heami|Yuna|Sora/i]) { const v = vs.find((x) => re.test(x.name)); if (v) return v; }
       return vs[0] || null;
     }
     function mark(el) {
@@ -484,7 +493,7 @@
       if (i >= queue.length) { stop(); return; }
       idx = i; mark(queue[i].el); updateBar();
       const u = new SpeechSynthesisUtterance(queue[i].text);
-      u.lang = "ko-KR"; const v = voice(); if (v) u.voice = v; u.rate = rate;
+      u.lang = LANG() === "en" ? "en-US" : "ko-KR"; const v = voice(); if (v) u.voice = v; u.rate = rate * 0.95; u.pitch = 0.95; // 강의처럼 차분한 속도와 톤
       u.onend = () => { if (my === gen && playing && !paused) speakAt(idx + 1); };
       u.onerror = (e) => { if (my !== gen || e.error === "interrupted" || e.error === "canceled") return; speakAt(idx + 1); };
       synth.speak(u);
@@ -514,38 +523,240 @@
   })();
 
   // 화면의 설명을 듣기 좋은 문장으로: 코드 기호는 우리말로 바꿔 읽는다
-  // 기호 하나만 있을 때는 기호 이름으로 ("`/`는 실수를 돌려준다" → "슬래시는 ...")
-  const SYMBOL_NAMES = { "+": "더하기", "-": "빼기", "*": "별표", "/": "슬래시", "//": "슬래시 두 개", "%": "퍼센트", "**": "별표 두 개", "=": "등호", "==": "등호 두 개", "!=": "느낌표 등호", ">": "크다", "<": "작다", ">=": "크거나 같다", "<=": "작거나 같다", "( )": "괄호", "()": "괄호", "#": "샵", ":": "콜론", "_": "언더바", "+=": "플러스 등호", "\\n": "역슬래시 n", "\\t": "역슬래시 t" };
+  // 기호 하나만 있을 때는 '기호 이름'으로 읽는다. 뜻(더하기·크다 등)과 겹치지 않도록 모양 이름을 쓴다.
+  const SYMBOL_NAMES = { "+": "플러스", "-": "마이너스", "*": "별표", "/": "슬래시", "//": "슬래시 두 개", "%": "퍼센트", "**": "별표 두 개", "=": "등호", "==": "등호 두 개", "!=": "느낌표 등호", ">": "오른쪽 꺾쇠", "<": "왼쪽 꺾쇠", ">=": "오른쪽 꺾쇠 등호", "<=": "왼쪽 꺾쇠 등호", "( )": "괄호", "()": "괄호", "#": "샵", ":": "콜론", "_": "언더바", "+=": "플러스 등호", "-=": "마이너스 등호", "\\n": "역슬래시 n", "\\t": "역슬래시 t", "and": "and", "or": "or", "not": "not" };
+
+  /* ----- 강의 말투 변환 ----- */
+  const HANGUL = (ch) => { const c = ch.charCodeAt(0); return c >= 0xac00 && c <= 0xd7a3; };
+  const jongOf = (ch) => (ch.charCodeAt(0) - 0xac00) % 28;
+  const withJong = (ch, j) => { const c = ch.charCodeAt(0) - 0xac00; return String.fromCharCode(0xac00 + c - (c % 28) + j); };
+  // 받침 유무 (숫자·영문은 우리말 발음 기준으로 대략 판단)
+  function hasBatchim(w) {
+    const c = String(w).replace(/[\s.,!?)\]"'’”]+$/, "").slice(-1);
+    if (!c) return false;
+    if (HANGUL(c)) return jongOf(c) !== 0;
+    if (/\d/.test(c)) return "013678".includes(c);
+    if (/[a-z]/i.test(c)) return /[lmnr]/i.test(c);
+    return false;
+  }
+  const josa = (w, a, b) => w + (hasBatchim(w) ? a : b); // josa(x,"은","는"), ("이","가"), ("을","를")
+  // 문장 끝 '~이다/~한다/~하자'를 강의체 '~입니다/~합니다/~합시다'로
+  const LET_STEMS = "하보쓰이두주가오내읽찾넣히지말알";
+  function polite(text) {
+    return text.replace(/([가-힣])(다|자)(?=\)?\s*[.!?]|\)?\s*$)/g, (m, s, end) => {
+      const j = jongOf(s);
+      if (s === "니" || s === "시") return m;          // 이미 '~니다/~시다' (두 번 바꾸지 않음)
+      if (end === "자") return LET_STEMS.includes(s) ? (j === 8 || !j ? withJong(s, 17) + "시다" : s + "읍시다") : m; // 말자→맙시다
+      if (s === "는") return "습니다";                 // 읽는다 → 읽습니다
+      if (j === 4) return withJong(s, 17) + "니다";    // 한다 → 합니다, 된다 → 됩니다
+      if (j) return s + "습니다";                       // 있다 → 있습니다
+      return withJong(s, 17) + "니다";                  // 이다 → 입니다, 크다 → 큽니다
+    });
+  }
+  const ORD = ["첫 번째", "두 번째", "세 번째", "네 번째", "다섯 번째", "여섯 번째", "일곱 번째", "여덟 번째", "아홉 번째", "열 번째", "열한 번째", "열두 번째", "열세 번째", "열네 번째", "열다섯 번째"];
+  const FIRSTS = ["첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째", "일곱째", "여덟째", "아홉째", "열째"];
+  const clean = (s) => s.replace(/\[([^\]]*)\]/g, "$1,").replace(/\s+/g, " ").trim();
+  const endDot = (s) => (/[.!?]\)?$/.test(s) ? s : s + ".");
+  Object.assign(SYMBOL_NAMES, { "*=": "별표 등호", "/=": "슬래시 등호", "//=": "슬래시 두 개 등호", "%=": "퍼센트 등호", "**=": "별표 두 개 등호", "[ ]": "대괄호", "[]": "대괄호", "{ }": "중괄호", "{}": "중괄호", ",": "쉼표", ".": "점", "'": "작은따옴표", '"': "큰따옴표", "\\": "역슬래시" });
+  // 단어 중복 제거: "등호 등호", "언더바(언더바)", "소괄호 괄호" → 한 번만
+  function dedupeWords(s) {
+    const tk = s.split(/\s+/), out = [];
+    const core = (w) => w.replace(/[^\p{L}]/gu, ""); // 글자만 비교 (숫자 "0"이 "-10" 뒤에서 지워지지 않도록)
+    for (const w of tk) {
+      const prev = out.length ? core(out[out.length - 1]) : "", c = core(w);
+      if (c.length >= 2 && prev && prev.endsWith(c) && /^[()\p{L}]+$/u.test(w)) { out.push(w.replace(c, "")); continue; }
+      out.push(w);
+    }
+    return out.join(" ").replace(/\(\s*\)/g, "").replace(/\s+([,.)])/g, "$1").replace(/\s+/g, " ").trim();
+  }
   function sayCode(t) {
     const k = t.trim();
     if (SYMBOL_NAMES[k]) return ` ${SYMBOL_NAMES[k]} `;
-    return " " + t.replace(/\(\)/g, "").replace(/==/g, " 같다 ").replace(/!=/g, " 같지 않다 ").replace(/>=/g, " 크거나 같다 ").replace(/<=/g, " 작거나 같다 ")
+    // 따옴표 안의 글자는 그대로 (예: "/".join → 슬래시 join)
+    const strs = [];
+    t = t.replace(/(["'])(.*?)\1/g, (m, q, s) => { strs.push(SYMBOL_NAMES[s.trim()] || s.replace(/[{}]/g, " ")); return ` \u0001${strs.length - 1}\u0001 `; });
+    // 단축키: "Ctrl + /" → "컨트롤 슬래시", "Ctrl + + / Ctrl + -" → "컨트롤 플러스 또는 컨트롤 마이너스"
+    const KEYS = { Ctrl: "컨트롤", Shift: "시프트", Cmd: "커맨드", Alt: "알트" };
+    if (/\b(Ctrl|Shift|Cmd|Alt|Tab)\b/.test(t)) {
+      t = t.replace(/\s\/\s/g, " 또는 ").replace(/\b(Ctrl|Shift|Cmd|Alt)\s*\+\s*/g, (m, k) => KEYS[k] + " \u0002")
+        .replace(/\u0002(\S+)/g, (m, key) => (SYMBOL_NAMES[key] || (key === "`" ? "백틱" : key)) + " ").replace(/\u0002/g, "");
+      return " " + t.replace(/→/g, ", 그다음 ").replace(/\s+/g, " ") + " ";
+    }
+    t = t
+      .replace(/(\u0001\d+\u0001)\s*%/g, "$1 퍼센트 ").replace(/%(?=\s*(포매팅|기호|연산자|문자))/g, " 퍼센트 ")                                 // "문자열" % 값 → 포매팅 기호
+      .replace(/\[([^\]]*)\]/g, (m, inner) => ` 대괄호 ${inner.replace(/:/g, " 콜론 ")} `) // s[1:4] → s 대괄호 1 콜론 4
+      .replace(/%(\.\d+)?([dsf])\b/g, (m, p, c) => ` 퍼센트 ${p ? "점 " + p.slice(1) + " " : ""}${c} `)
+      .replace(/\(\)/g, "").replace(/==/g, " 같다 ").replace(/!=/g, " 같지 않다 ").replace(/>=/g, " 크거나 같다 ").replace(/<=/g, " 작거나 같다 ")
+      .replace(/\/\/=/g, " 몫을 구해서 저장 ").replace(/\*\*=/g, " 거듭제곱해서 저장 ").replace(/\*=/g, " 곱해서 저장 ").replace(/\/=/g, " 나누어서 저장 ").replace(/%=/g, " 나머지를 구해서 저장 ")
       .replace(/\/\//g, " 몫 나누기 ").replace(/\*\*/g, " 거듭제곱 ").replace(/\+=/g, " 더해서 저장 ").replace(/-=/g, " 빼서 저장 ").replace(/=/g, " 등호 ")
       .replace(/%/g, " 나머지 ").replace(/\*/g, " 곱하기 ").replace(/\//g, " 나누기 ").replace(/>/g, " 크다 ").replace(/</g, " 작다 ")
-      .replace(/\+/g, " 더하기 ").replace(/ - /g, " 빼기 ")
+      .replace(/\+/g, " 더하기 ").replace(/ - /g, " 빼기 ").replace(/→/g, ", ")
       .replace(/\\n/g, " 역슬래시 n ").replace(/\\t/g, " 역슬래시 t ").replace(/#/g, " 샵 ").replace(/_/g, " 언더바 ")
       .replace(/(?<!\d)\.|\.(?!\d)/g, " ") // 2.5 같은 소수점은 남기고 나머지 마침표 제거
-      .replace(/[\[\]{}"'`:;,()]/g, " ").replace(/\s+/g, " ") + " ";
+      .replace(/[\[\]{}`:;,()]/g, " ");
+    return " " + t.replace(/\u0001(\d+)\u0001/g, (m, i) => strs[+i]).replace(/\s+/g, " ") + " ";
   }
-  // 표 칸: 기호·수식이 들어 있으면 코드처럼 읽기
-  const sayCell = (td) => (/[=+*/%<>]|\(\s*\)|^\s*-\s*$|\d - \d/.test(td.textContent) ? sayCode(td.textContent) : sayText(td)).trim();
+  // "A → B, C → D" 예시를 "A는 B가 되고, C는 D가 됩니다"로
+  function sayArrows(raw) {
+    const clauses = raw.split(/,\s*(?=[^,]*→)/).map((c) => c.split("→").map((x) => sayCode(x).trim()));
+    return clauses.map(([a, b], i) => `${josa(a, "은", "는")} ${josa(b || "", "이", "가")} ${i === clauses.length - 1 ? "됩니다" : "되고"}`).join(", ");
+  }
+  // 표 칸: 화살표 예시 / 기호·수식이 들어 있으면 코드처럼 / 아니면 문장으로
+  const orSlash = (s) => s.replace(/(?<=[가-힣])\s*\/\s*(?=[가-힣A-Za-z])|(?<=[가-힣A-Za-z])\s+\/\s+(?=[가-힣])/g, " 또는 "); // "열기/닫기" → "열기 또는 닫기"
+  const sayCell = (td, header = "") => {
+    const raw = orSlash(td.textContent);
+    if (raw.includes("→") && /^예/.test(header.replace(/\s/g, ""))) return sayArrows(raw); // 예시 열: "A는 B가 됩니다"
+    return dedupeWords((/[=+*/%<>{}\[\]]|\w\(|\(\s*\)|^\s*-\s*$|\d - \d/.test(raw) ? sayCode(raw) : sayText(td)).trim());
+  };
   function sayText(el) {
     const c = el.cloneNode(true);
     c.querySelectorAll("code").forEach((x) => x.replaceWith(sayCode(x.textContent)));
-    return c.textContent.replace(/→/g, ", ").replace(/[•▶✓☆★]/g, " ").replace(/\p{Extended_Pictographic}️?/gu, " ").replace(/\s+/g, " ").trim();
+    const t = orSlash(c.textContent).replace(/\*\*/g, "").replace(/→/g, ", ").replace(/[•▶▷✓☆★—]/g, " ").replace(/\p{Extended_Pictographic}️?/gu, " ")
+      .replace(/\s\*\s/g, " 곱하기 ").replace(/\bCtrl\s*\+\s*/g, "컨트롤 ").replace(/\bShift\s*\+\s*/g, "시프트 ");
+    return dedupeWords(t);
+  }
+  // 표 한 줄을 강의 문장으로: "플러스 기호는 더하기를 뜻합니다. 예를 들어 5 더하기 2는 7입니다."
+  function tableRowSentence(head, cells, isSymbol) {
+    const H = head.map((h) => h.replace(/\s+/g, ""));
+    const find = (re) => H.findIndex((h, i) => i > 0 && re.test(h));
+    const iMean = find(/(뜻|의미|설명|하는일|역할|기능|용도|특징)/), iEx = find(/^예/), iRes = find(/^결과/);
+    const used = new Set([0]);
+    let subj = cells[0];
+    if (isSymbol) subj = `${subj} 기호`;
+    const parts = [];
+    if (iMean > 0 && cells[iMean]) {
+      used.add(iMean);
+      let m = cells[iMean].replace(/\.$/, "");
+      const note = (m.match(/\s*\(([^()]*)\)\s*$/) || [])[1];
+      if (note) m = m.replace(/\s*\([^()]*\)\s*$/, "");
+      const S0 = josa(subj, "은", "는");
+      if (/다$/.test(m)) parts.push(`${S0} ${polite(m)}`);                                   // 문장형 설명
+      else if (/[가-힣]가\?$/.test(m)) parts.push(`${S0} ${m.replace(/가\?$/, "지")} 비교합니다`); // "같은가?" → "같은지 비교합니다"
+      else parts.push(`${S0} ${m}${hasBatchim(m) ? "을" : "를"} ${note ? `뜻하며, ${note}입니다` : "뜻합니다"}`);
+    } else parts.push(`${head[0]}, ${subj}`);
+    if (iEx > 0 && cells[iEx]) {
+      used.add(iEx);
+      const ex = cells[iEx];
+      if (iRes > 0 && cells[iRes]) { used.add(iRes); parts.push(`예를 들어 ${josa(ex, "은", "는")} ${cells[iRes]}입니다`); }
+      else parts.push(/됩니다$/.test(ex) ? `예를 들어 ${ex}` : `예를 들면 ${ex}`);
+    }
+    // 나머지 열: "헤더 값" — 앞에서 이미 말한 값과 같으면 생략 (중복 방지)
+    const said = new Set(parts.join(" ").replace(/\s+/g, "").split(/[.,]/));
+    cells.forEach((v, i) => { if (!used.has(i) && v && !said.has(v.replace(/\s+/g, ""))) parts.push(`${josa(head[i], "은", "는")} ${v}`); });
+    return parts.map((p) => endDot(p)).join(" ");
+  }
+  /* ----- 영어 강의 읽기 ----- */
+  const SYM_EN = { "+": "plus sign", "-": "minus sign", "*": "asterisk", "/": "slash", "//": "double slash", "%": "percent sign", "**": "double asterisk", "=": "equals sign", "==": "double equals sign", "!=": "not-equals sign", ">": "greater-than sign", "<": "less-than sign", ">=": "greater-than-or-equal sign", "<=": "less-than-or-equal sign", "+=": "plus-equals", "-=": "minus-equals", "*=": "times-equals", "/=": "slash-equals", "//=": "double-slash-equals", "%=": "percent-equals", "**=": "power-equals", "( )": "parentheses", "()": "parentheses", "[ ]": "square brackets", "[]": "square brackets", "{ }": "curly braces", "{}": "curly braces", ",": "comma", ".": "dot", ":": "colon", "_": "underscore", "#": "hash sign", "'": "single quote", '"': "double quote", "\\": "backslash", "\\n": "backslash n", "\\t": "backslash t" };
+  const ORD_EN = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"];
+  function sayCodeEn(t) {
+    const k = t.trim();
+    if (SYM_EN[k]) return ` ${SYM_EN[k]} `;
+    const strs = [];
+    t = t.replace(/(["'])(.*?)\1/g, (m, q, s) => { strs.push(SYM_EN[s.trim()] || s.replace(/[{}]/g, " ")); return ` \u0001${strs.length - 1}\u0001 `; });
+    if (/\b(Ctrl|Shift|Cmd|Alt|Tab)\b/.test(t)) return " " + t.replace(/\s*\+\s*(\S)/g, (m, c) => " " + (SYM_EN[c] || c)).replace(/\s\/\s/g, " or ").replace(/`/g, "backtick").replace(/→/g, ", then ").replace(/\s+/g, " ") + " ";
+    t = t.replace(/(\u0001\d+\u0001)\s*%/g, "$1 percent ").replace(/\[([^\]]*)\]/g, (m, i) => ` bracket ${i.replace(/:/g, " colon ")} `)
+      .replace(/%(\.\d+)?([dsf])\b/g, (m, p, c) => ` percent ${p ? "dot " + p.slice(1) + " " : ""}${c} `)
+      .replace(/\(\)/g, "").replace(/==/g, " is equal to ").replace(/!=/g, " is not equal to ").replace(/>=/g, " is greater than or equal to ").replace(/<=/g, " is less than or equal to ")
+      .replace(/\/\/=/g, " floor-divide-equals ").replace(/\*\*=/g, " power-equals ").replace(/\*=/g, " times-equals ").replace(/\/=/g, " divide-equals ").replace(/%=/g, " modulo-equals ").replace(/\+=/g, " plus-equals ").replace(/-=/g, " minus-equals ")
+      .replace(/\/\//g, " floor divided by ").replace(/\*\*/g, " to the power of ").replace(/=/g, " equals ").replace(/%/g, " modulo ").replace(/\*/g, " times ").replace(/\//g, " divided by ")
+      .replace(/>/g, " is greater than ").replace(/</g, " is less than ").replace(/\+/g, " plus ").replace(/ - /g, " minus ").replace(/→/g, " gives ")
+      .replace(/\\n/g, " backslash n ").replace(/\\t/g, " backslash t ").replace(/#/g, " hash ").replace(/_/g, " underscore ")
+      .replace(/(?<!\d)\.|\.(?!\d)/g, " ").replace(/[\[\]{}`:;,()]/g, " ");
+    return " " + t.replace(/\u0001(\d+)\u0001/g, (m, i) => strs[+i]).replace(/\s+/g, " ") + " ";
+  }
+  function sayTextEn(el) {
+    const c = el.cloneNode(true);
+    c.querySelectorAll("code").forEach((x) => x.replaceWith(sayCodeEn(x.textContent)));
+    return c.textContent.replace(/\*\*/g, "").replace(/→/g, ", ").replace(/[•▶▷✓☆★—]/g, " ").replace(/\p{Extended_Pictographic}️?/gu, " ")
+      .replace(/\s\*\s/g, " times ").replace(/\s+/g, " ").replace(/\s+([,.)])/g, "$1").trim();
+  }
+  const endDotEn = (s) => (/[.!?]\)?$/.test(s) ? s : s + ".");
+  function sayItemsEn(root) {
+    const items = [];
+    root.querySelectorAll("[data-say]").forEach((el) => {
+      const kind = el.dataset.say;
+      if (kind === "table") {
+        const head = [...el.querySelectorAll("th")].map((th) => sayTextEn(th));
+        const H = head.map((h) => h.toLowerCase());
+        const find = (re) => H.findIndex((h, i) => i > 0 && re.test(h));
+        const iMean = find(/mean|descript|what it does|does|role|function|purpose|feature|use/), iEx = find(/^e\.?g|example/), iRes = find(/^result|output/);
+        el.querySelectorAll("tbody tr").forEach((tr) => {
+          const tds = [...tr.children];
+          const raw = tds.map((td) => td.textContent.trim());
+          const cells = tds.map((td, ci) => {
+            const r = td.textContent;
+            if (r.includes("→") && ci === iEx) return r.split(/,\s*(?=[^,]*→)/).map((c) => sayCodeEn(c).trim()).join(", "); // 예시: "A → B" → "A gives B"
+            if (r.includes("→")) { // 메뉴 경로: "A → B" → "A, then B"
+              const c = td.cloneNode(true), w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+              while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/→/g, " \u0003 ");
+              return sayTextEn(c).replace(/\s*\u0003\s*/g, ", then ");
+            }
+            return (/[=+*/%<>{}\[\]]|\w\(|\(\s*\)|^\s*-\s*$|\d - \d/.test(r) ? sayCodeEn(r) : sayTextEn(td)).trim();
+          });
+          let subj = cells[0];
+          if (SYM_EN[raw[0]]) subj = `The ${subj}`;
+          const parts = [], used = new Set([0]);
+          if (iMean > 0 && cells[iMean]) {
+            used.add(iMean);
+            const m0 = cells[iMean].replace(/\.$/, ""), m = m0.charAt(0).toLowerCase() + m0.slice(1);
+            if (m.endsWith("?")) parts.push(`${subj} asks: ${m}`);                                   // "is x equal to y?"
+            else if (/^[a-z]+s\b/.test(m) && !/^(is|this|was|has)\b/.test(m)) parts.push(`${subj} ${m}`); // "converts to an integer"
+            else if (cells[iMean].endsWith(".") && /\s/.test(m0)) parts.push(`${subj}: ${m0}`);       // full sentence
+            else parts.push(`${subj} means ${m}`);
+          }
+          else parts.push(`${head[0]}: ${subj}`);
+          if (iEx > 0 && cells[iEx]) { used.add(iEx); if (iRes > 0 && cells[iRes]) { used.add(iRes); parts.push(`For example, ${cells[iEx]} gives ${cells[iRes]}`); } else parts.push(`For example, ${cells[iEx]}`); }
+          const said = parts.join(" ").toLowerCase();
+          cells.forEach((v, i) => { if (!used.has(i) && v && !said.includes(v.toLowerCase())) parts.push(`${head[i]}: ${v}`); });
+          items.push({ el: tr, text: parts.map(endDotEn).join(" ") });
+        });
+      } else if (kind === "list") {
+        const lis = [...el.querySelectorAll("li")];
+        lis.forEach((li, i) => items.push({ el: li, text: (lis.length > 1 && i < ORD_EN.length ? ORD_EN[i] + ", " : "") + endDotEn(sayTextEn(li)) }));
+      } else if (kind === "h") {
+        const raw = sayTextEn(el);
+        if (el.closest("h2")) {
+          if (/key takeaways|summary/i.test(raw)) { items.push({ el, text: "Finally, let's review the key takeaways of this chapter." }); return; }
+          const m = raw.match(/^(\d+)\.\s*(.*)$/);
+          items.push({ el, text: m ? `Part ${m[1]}: ${m[2].replace(/\[([^\]]*)\]/g, "$1,")}. Let's take a look.` : `Let's look at ${raw}.` });
+        } else items.push({ el, text: `Next: ${raw.replace(/\[([^\]]*)\]/g, "$1,")}.` });
+      } else if (kind === "tip") items.push({ el, text: "Here's a tip. " + endDotEn(sayTextEn(el.lastElementChild)) });
+      else if (kind === "warn") items.push({ el, text: "Be careful here. " + endDotEn(sayTextEn(el.lastElementChild)) });
+      else items.push({ el, text: endDotEn(sayTextEn(el)) });
+    });
+    return items;
   }
   function sayItems(root) {
+    if (LANG() === "en") return sayItemsEn(root);
     const items = [];
     root.querySelectorAll("[data-say]").forEach((el) => {
       const kind = el.dataset.say;
       if (kind === "table") {
         const head = [...el.querySelectorAll("th")].map((th) => sayText(th));
         el.querySelectorAll("tbody tr").forEach((tr) => {
-          const cells = [...tr.children].map((td) => sayCell(td));
-          items.push({ el: tr, text: cells.map((v, i) => (i === 0 ? v : `${head[i] || ""} ${v}`)).join(", ") + "." });
+          const tds = [...tr.children];
+          const isSymbol = !!SYMBOL_NAMES[tds[0].textContent.trim()] && !/^(and|or|not)$/.test(tds[0].textContent.trim());
+          const cells = tds.map((td, i) => sayCell(td, head[i] || ""));
+          items.push({ el: tr, text: polite(tableRowSentence(head, cells, isSymbol)) });
         });
-      } else if (kind === "list") el.querySelectorAll("li").forEach((li) => items.push({ el: li, text: sayText(li) }));
-      else items.push({ el, text: (kind === "tip" ? "팁. " : kind === "warn" ? "주의. " : "") + sayText(kind === "tip" || kind === "warn" ? el.lastElementChild : el) });
+      } else if (kind === "list") {
+        const lis = [...el.querySelectorAll("li")];
+        lis.forEach((li, i) => items.push({ el: li, text: (lis.length > 1 && i < FIRSTS.length ? FIRSTS[i] + ", " : "") + polite(endDot(sayText(li))) }));
+      } else if (kind === "h") {
+        const raw = sayText(el);
+        if (el.closest("h2")) {
+          if (/핵심 정리/.test(raw)) { items.push({ el, text: "마지막으로, 이번 장의 핵심을 정리해 보겠습니다." }); return; }
+          const m = raw.match(/^(\d+)\.\s*(.*)$/);
+          const t = clean(m ? m[2] : raw);
+          const ord = m && ORD[+m[1] - 1] ? ORD[+m[1] - 1] + "로, " : "";
+          items.push({ el, text: t.endsWith("?") ? `${ord}${t} 함께 알아보겠습니다.` : `${ord}${t}에 대해 알아보겠습니다.` });
+        } else {
+          const t = clean(raw);
+          items.push({ el, text: /다$/.test(t) ? `이번에는, ${polite(t + ".")}` : `이번에는 ${josa(t, "을", "를")} 살펴보겠습니다.` });
+        }
+      } else if (kind === "tip") items.push({ el, text: "여기서 팁을 하나 드릴게요. " + polite(endDot(sayText(el.lastElementChild))) });
+      else if (kind === "warn") items.push({ el, text: "주의할 점이 있습니다. " + polite(endDot(sayText(el.lastElementChild))) });
+      else items.push({ el, text: polite(endDot(sayText(el))) });
     });
     return items;
   }
@@ -598,8 +809,12 @@
     if ($("#sayAll", host)) $("#sayAll", host).onclick = () => {
       const key = `${ch.id}-all`;
       if (Narrator.playing && Narrator.label === key) { Narrator.stop(); return; }
-      const items = [{ el: $(".ch-head h1"), text: `${ch.id}장. ${ch.title}.` }];
+      const en = LANG() === "en";
+      const items = [{ el: $(".ch-head h1"), text: en ? `Hello everyone. In this session, we'll study Chapter ${ch.id}: ${ch.title.replace(/·/g, ",")}.` : `안녕하세요. 이번 시간에는 ${ch.id}장, ${ch.title.replace(/·/g, ",")}에 대해 공부하겠습니다.` }];
       $$(".lesson, #sec-sum", host).forEach((sec) => items.push(...sayItems(sec)));
+      items.push({ el: $("#sec-sum", host), text: en
+        ? `That's the end of Chapter ${ch.id}. Great work! ${ch.quiz.length ? "Now try the practice questions to check what you've learned." : "See you in the next chapter."}`
+        : `여기까지 ${ch.id}장 개념 설명이었습니다. 수고 많았습니다. ${ch.quiz.length ? "이제 문제를 풀면서 오늘 배운 내용을 꼭 확인해 보세요." : "다음 장에서 만나요."}` });
       Narrator.play(items, key, `${ch.id}장 전체`);
     };
     // 해시 라우터와 겹치지 않도록 목차 링크는 스크롤만 처리
@@ -1170,6 +1385,10 @@
   window.addEventListener("hashchange", route);
   document.addEventListener("DOMContentLoaded", () => {
     $("#menu").onclick = () => { $("#sidebar")?.classList.toggle("open"); const open = $(".nav").classList.toggle("open"); $("#menu").setAttribute("aria-expanded", String(open)); };
+    // 언어 전환: 저장 후 새로고침 (화면 전체를 새 언어로 다시 그림)
+    const lb = $("#langBtn");
+    if (lb) lb.onclick = () => { flush(); I18N.set(LANG() === "en" ? "ko" : "en"); location.reload(); };
+    I18N.apply();
     // 첫 화면이 뜬 뒤 백그라운드로 파이썬 미리 불러오기
     setTimeout(() => Py.preload(), 800);
     route();
