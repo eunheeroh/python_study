@@ -391,9 +391,6 @@
         </div>
       </section>
 
-      ${(() => { const n = nextStep(); return `<div class="today card">
-        ${Mascot.coach(n ? "idle" : "cheer", n ? `<span class="muted" style="font-size:13px">오늘의 추천 학습</span><div class="today-title">${esc(n.text)}</div><div class="muted" style="font-size:14px">${esc(Mascot.tip())}</div>` : `<div class="today-title">모든 학습을 끝냈어요! 정말 대단해요.</div><div class="muted" style="font-size:14px">문제은행 모의고사로 실력을 점검해 보세요.</div>`, { size: 84, name: false })}
-        <a class="btn primary" href="${n ? n.href : "#/bank"}">${n ? "바로 시작하기 →" : "모의고사 보러 가기 →"}</a></div>`; })()}
 
       <div class="card qr-card">
         <button class="qr-img" id="qrOpen" aria-label="QR코드 크게 보기"><img src="img/qr.png" alt="사이트 접속 QR코드" width="120" height="120"></button>
