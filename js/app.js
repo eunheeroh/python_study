@@ -652,11 +652,6 @@
   window.addEventListener("hashchange", route);
   document.addEventListener("DOMContentLoaded", () => {
     $("#menu").onclick = () => { $("#sidebar")?.classList.toggle("open"); $(".nav").classList.toggle("open"); };
-    const st = $("#pystatus");
-    Py.onStatus((s) => {
-      st.className = "py-status " + s;
-      st.querySelector("span").textContent = { idle: "Python 대기", loading: "Python 준비 중…", ready: "Python 준비됨", error: "Python 오류" }[s];
-    });
     // 첫 화면이 뜬 뒤 백그라운드로 파이썬 미리 불러오기
     setTimeout(() => Py.preload(), 800);
     route();
