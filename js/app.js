@@ -9,7 +9,7 @@
 
   /* ================= 저장소 ================= */
   const KEY = "pystart_v1";
-  const blank = () => ({ name: "", sid: "", dept: "", read: {}, quiz: {}, predict: {}, coding: {}, playground: "", last: null });
+  const blank = () => ({ name: "", sid: "", dept: "", read: {}, quiz: {}, predict: {}, coding: {}, playground: "", last: null, bank: { history: [], wrong: {}, current: null } });
   let S;
   try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { S = blank(); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn(e); } };
@@ -214,11 +214,12 @@
       <a class="side-item" href="#/playground"><span class="num">▶</span><span class="label">자유 실습장</span></a>
       <a class="side-item" href="#/review"><span class="num">✎</span><span class="label">오답 노트</span></a>
       <a class="side-item" href="#/report"><span class="num">≡</span><span class="label">학습 리포트</span></a>
+      <a class="side-item ${activeId === "bank" ? "active" : ""}" href="#/bank"><span class="num">Q</span><span class="label">문제은행</span></a>
     </aside>`;
   }
   function page(activeId, inner, wide) {
     app().innerHTML = `<div class="layout">${sidebar(activeId)}<main class="main ${wide ? "wide" : ""}" id="main">${inner}
-      <div class="footer">컴퓨팅적사고와 코딩기초 With Python · 교재 저작권은 저자에게 있습니다 · 학습 기록은 이 브라우저에만 저장됩니다</div></main></div>`;
+      <div class="footer">컴퓨팅적사고와 코딩기초 With Python<br>© ${new Date().getFullYear()} roheunhee. All rights reserved. · 무단 복제 및 배포를 금지합니다.</div></main></div>`;
     $("#sidebar").classList.remove("open");
   }
   function setNav(name) { $$(".nav a").forEach((a) => a.classList.toggle("active", a.dataset.nav === name)); $(".nav").classList.remove("open"); }
@@ -638,6 +639,207 @@
     $("#wipe").onclick = () => { if (confirm("모든 학습 기록을 삭제할까요? 되돌릴 수 없습니다.")) { S = blank(); save(); toast("초기화했습니다"); viewReport(); } };
   }
 
+  /* ================= 문제은행 (시험 대비) ================= */
+  // 항목 키: "장:종류:번호"  종류 q=객관식, p=출력예측
+  const bankKey = (it) => `${it.ch}:${it.kind}:${it.i}`;
+  const bankItem = (it) => { const ch = chById(it.ch); return ch && (it.kind === "q" ? ch.quiz[it.i] : ch.predict[it.i]); };
+  const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const bankState = () => (S.bank = Object.assign({ history: [], wrong: {}, current: null }, S.bank || {}));
+  function allBankItems(chs, kinds) {
+    const out = [];
+    CHAPTERS.filter((c) => chs.includes(c.id)).forEach((c) => {
+      if (kinds.includes("q")) c.quiz.forEach((_, i) => out.push({ ch: c.id, kind: "q", i }));
+      if (kinds.includes("p")) c.predict.forEach((_, i) => out.push({ ch: c.id, kind: "p", i }));
+    });
+    return out;
+  }
+  // 장별 학습에서 틀린 문제 + 모의고사에서 틀린 문제
+  function wrongKeys() {
+    const B = bankState(), set = new Set(Object.keys(B.wrong));
+    CHAPTERS.forEach((c) => {
+      Object.entries(S.quiz[c.id] || {}).forEach(([i, r]) => { if (!r.correct) set.add(`${c.id}:q:${i}`); });
+      Object.entries(S.predict[c.id] || {}).forEach(([i, r]) => { if (r.tried && !r.correct) set.add(`${c.id}:p:${i}`); });
+    });
+    return set;
+  }
+
+  function viewBank(sub) {
+    setNav("bank");
+    bankState();
+    if (sub === "exam") return bankExam();
+    if (sub === "list") return bankList();
+    bankSetup();
+  }
+
+  function bankSetup() {
+    const B = S.bank;
+    const nQ = CHAPTERS.reduce((a, c) => a + c.quiz.length, 0), nP = CHAPTERS.reduce((a, c) => a + c.predict.length, 0), nC = CHAPTERS.reduce((a, c) => a + c.coding.length, 0);
+    const wrongN = wrongKeys().size;
+    const cur = B.current && !B.current.submitted ? B.current : null;
+    page("bank", `
+      <div class="section-title"><h2>문제은행</h2><span class="muted">전 장의 문제를 모아 시험처럼 풀어 보세요. 모의고사 기록은 장별 진도와 따로 저장됩니다.</span></div>
+      <div class="bank-stats">
+        <div><b>${nQ}</b><span>객관식</span></div>
+        <div><b>${nP}</b><span>출력 예측</span></div>
+        <div><b>${nC}</b><span>코딩 문제</span></div>
+        <div><b>${wrongN}</b><span>틀린 문제</span></div>
+      </div>
+      ${cur ? `<div class="card bank-resume"><div><b>풀던 모의고사가 있어요</b><div class="muted" style="font-size:14px">${cur.items.length}문제 중 ${Object.keys(cur.answers).length}문제 답함 · ${esc(cur.label)}</div></div><span class="spacer"></span><a class="btn primary" href="#/bank/exam">이어서 풀기</a><button class="btn" id="discard">버리기</button></div>` : ""}
+      <div class="card">
+        <h3 style="margin:0 0 14px;font-size:20px">모의고사 만들기</h3>
+        <div class="bank-field"><label>출제 범위</label>
+          <div class="chips" id="chs">${CHAPTERS.map((c) => `<label class="chip"><input type="checkbox" value="${c.id}" checked><span>${c.id}장 ${esc(c.short)}</span></label>`).join("")}</div>
+          <div class="row" style="margin-top:8px"><button class="btn sm ghost" id="allOn">전체 선택</button><button class="btn sm ghost" id="allOff">전체 해제</button></div>
+        </div>
+        <div class="bank-field"><label>문제 유형</label>
+          <div class="chips" id="kinds"><label class="chip"><input type="checkbox" value="q" checked><span>객관식</span></label><label class="chip"><input type="checkbox" value="p" checked><span>출력 예측</span></label></div>
+        </div>
+        <div class="bank-field"><label>문제 수</label>
+          <div class="chips" id="cnt">${[10, 20, 30, 0].map((n, i) => `<label class="chip"><input type="radio" name="cnt" value="${n}" ${i === 1 ? "checked" : ""}><span>${n ? n + "문제" : "전체"}</span></label>`).join("")}</div>
+        </div>
+        <div class="bank-field"><label>출제 방식</label>
+          <div class="chips"><label class="chip"><input type="checkbox" id="onlyWrong"><span>틀렸던 문제만 (${wrongN}개)</span></label></div>
+        </div>
+        <div class="row" style="margin-top:20px"><button class="btn primary" id="start">모의고사 시작</button><span class="muted" id="avail" style="font-size:14px"></span>
+          <span class="spacer"></span><a class="btn" href="#/bank/list">전체 문제 보기 · 인쇄</a></div>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 12px;font-size:20px">모의고사 기록</h3>
+        ${B.history.length ? `<div style="overflow-x:auto"><table class="report-table"><thead><tr><th>응시 일시</th><th>범위</th><th>문제 수</th><th>점수</th></tr></thead><tbody>
+          ${B.history.slice().reverse().slice(0, 20).map((h) => `<tr><td>${esc(new Date(h.at).toLocaleString("ko-KR"))}</td><td>${esc(h.label)}</td><td>${h.total}</td><td><b>${h.correct}/${h.total}</b> (${Math.round((h.correct / h.total) * 100)}점)</td></tr>`).join("")}
+          </tbody></table></div>` : `<p class="muted" style="margin:0">아직 응시 기록이 없어요.</p>`}
+      </div>`);
+    const sel = () => ({
+      chs: $$("#chs input:checked").map((x) => Number(x.value)),
+      kinds: $$("#kinds input:checked").map((x) => x.value),
+      cnt: Number($('#cnt input:checked').value),
+      onlyWrong: $("#onlyWrong").checked
+    });
+    const pool = () => { const s = sel(); let items = allBankItems(s.chs, s.kinds); if (s.onlyWrong) { const w = wrongKeys(); items = items.filter((it) => w.has(bankKey(it))); } return items; };
+    const upd = () => { const n = pool().length, s = sel(); $("#avail").textContent = `출제 가능 ${n}문제 → ${s.cnt ? Math.min(s.cnt, n) : n}문제 출제`; $("#start").disabled = !n; };
+    $$("#chs input, #kinds input, #cnt input, #onlyWrong").forEach((x) => (x.onchange = upd));
+    $("#allOn").onclick = () => { $$("#chs input").forEach((x) => (x.checked = true)); upd(); };
+    $("#allOff").onclick = () => { $$("#chs input").forEach((x) => (x.checked = false)); upd(); };
+    upd();
+    if ($("#discard")) $("#discard").onclick = () => { if (confirm("풀던 모의고사를 버릴까요?")) { S.bank.current = null; save(); bankSetup(); } };
+    $("#start").onclick = () => {
+      const s = sel(); let items = shuffle(pool());
+      if (s.cnt) items = items.slice(0, s.cnt);
+      if (!items.length) return;
+      if (cur && !confirm("풀던 모의고사가 있어요. 새로 시작할까요?")) return;
+      const range = s.chs.length === CHAPTERS.length ? "전체 장" : s.chs.map((c) => c + "장").join(", ");
+      const label = `${range} · ${s.kinds.map((k) => (k === "q" ? "객관식" : "출력예측")).join("+")}${s.onlyWrong ? " · 오답" : ""}`;
+      S.bank.current = { items, answers: {}, submitted: false, label, at: Date.now() }; save();
+      location.hash = "#/bank/exam";
+    };
+  }
+
+  function bankExam() {
+    const E = S.bank.current;
+    if (!E) { location.hash = "#/bank"; return; }
+    const done = E.submitted;
+    const answered = () => Object.values(E.answers).filter((v) => v !== "" && v != null).length;
+    const res = E.result || {};
+    page("bank", `
+      <div class="exam-bar no-print">
+        <div><b>모의고사</b> <span class="muted">· ${esc(E.label)}</span></div>
+        <span class="spacer"></span>
+        ${done ? `<span class="exam-score">${res.correct} / ${E.items.length} <small>(${Math.round((res.correct / E.items.length) * 100)}점)</small></span>`
+               : `<span class="muted" id="ansCnt">${answered()} / ${E.items.length} 답함</span><button class="btn primary sm" id="submit">제출하고 채점하기</button>`}
+      </div>
+      ${done ? `<div class="card summary-card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+          <div style="font-size:15px">${res.correct === E.items.length ? "🎉 만점이에요! 시험 준비 완벽해요." : `틀린 문제 <b>${E.items.length - res.correct}개</b>의 해설을 꼭 확인하세요.`}</div><span class="spacer"></span>
+          ${res.correct < E.items.length ? `<button class="btn primary sm" id="retryWrong">틀린 문제만 다시 풀기</button>` : ""}
+          <a class="btn sm" href="#/bank">새 모의고사</a></div>` : ""}
+      ${E.items.map((it, n) => {
+        const q = bankItem(it); if (!q) return "";
+        const a = E.answers[n], ok = done && res.marks[n];
+        const state = done ? (ok ? "correct" : "wrong") : "";
+        const head = `<div class="q-head"><span class="q-num">${n + 1}</span><span class="tag">${it.ch}장</span><span class="tag ${it.kind === "q" ? "blue" : "yellow"}">${it.kind === "q" ? "객관식" : "출력 예측"}</span>${done ? `<span class="tag ${ok ? "green" : "red"}">${ok ? "정답" : "오답"}</span>` : ""}</div>`;
+        if (it.kind === "q") {
+          return `<div class="card q-card ${state}" id="e-${n}">${head}<p class="q-text">${md(q.q)}</p>${q.code ? `<pre class="static">${highlight(q.code)}</pre>` : ""}
+            <div class="opts">${q.options.map((o, oi) => {
+              let cls = "";
+              if (done) { if (oi === q.answer) cls = "is-answer"; else if (oi === a) cls = "is-wrong"; }
+              else if (oi === a) cls = "is-picked";
+              return `<button class="opt ${cls}" data-n="${n}" data-o="${oi}" ${done ? "disabled" : ""}><span class="mark">${oi + 1}</span><span>${md(o)}</span></button>`;
+            }).join("")}</div>
+            ${done ? `<div class="explain ${ok ? "ok" : "no"}"><b class="res">${ok ? "정답" : a == null ? `미응답 · 정답은 ${q.answer + 1}번` : `오답 · 정답은 ${q.answer + 1}번`}</b>${md(q.explain)}</div>` : ""}</div>`;
+        }
+        return `<div class="card q-card ${state}" id="e-${n}">${head}<p class="q-text">${md(q.q)}</p><pre class="static">${highlight(q.code)}</pre>
+          <textarea class="answer" data-n="${n}" placeholder="실행 결과를 그대로 적으세요" ${done ? "disabled" : ""}>${esc(a || "")}</textarea>
+          ${done ? `<div class="explain ${ok ? "ok" : "no"}"><b class="res">${ok ? "정답" : "오답 · 정답"}</b>${ok ? "" : `<pre class="bank-ans">${esc(q.answer)}</pre>`}${md(q.explain)}</div>` : ""}</div>`;
+      }).join("")}
+      ${done ? "" : `<div class="row no-print"><span class="spacer"></span><button class="btn primary" id="submit2">제출하고 채점하기</button></div>`}`);
+    if (done) {
+      const rw = $("#retryWrong");
+      if (rw) rw.onclick = () => {
+        const items = E.items.filter((_, n) => !res.marks[n]);
+        S.bank.current = { items: shuffle(items), answers: {}, submitted: false, label: E.label + " · 재시험", at: Date.now() }; save();
+        bankExam(); window.scrollTo(0, 0);
+      };
+      return;
+    }
+    const cnt = () => { const el = $("#ansCnt"); if (el) el.textContent = `${answered()} / ${E.items.length} 답함`; };
+    $$(".opt").forEach((b) => (b.onclick = () => {
+      const n = Number(b.dataset.n);
+      E.answers[n] = Number(b.dataset.o); save();
+      $$(`.opt[data-n="${n}"]`).forEach((x) => x.classList.toggle("is-picked", x === b));
+      cnt();
+    }));
+    $$("textarea.answer").forEach((t) => (t.oninput = () => { E.answers[t.dataset.n] = t.value; save(); cnt(); }));
+    const submit = () => {
+      const left = E.items.length - answered();
+      if (left && !confirm(`아직 ${left}문제를 풀지 않았어요. 그래도 제출할까요?`)) return;
+      const marks = E.items.map((it, n) => {
+        const q = bankItem(it), a = E.answers[n];
+        return it.kind === "q" ? a === q.answer : a != null && a.trim() !== "" && norm(a) === norm(q.answer);
+      });
+      const correct = marks.filter(Boolean).length;
+      E.items.forEach((it, n) => { const k = bankKey(it); if (marks[n]) delete S.bank.wrong[k]; else S.bank.wrong[k] = 1; });
+      E.submitted = true; E.result = { marks, correct };
+      S.bank.history.push({ at: Date.now(), label: E.label, total: E.items.length, correct });
+      save(); toast(`채점 완료: ${correct} / ${E.items.length}`);
+      bankExam(); window.scrollTo(0, 0);
+    };
+    $("#submit").onclick = submit; $("#submit2").onclick = submit;
+  }
+
+  function bankList() {
+    const f = bankList.f || (bankList.f = { ch: "all", kind: "all", ans: false });
+    const chs = CHAPTERS.filter((c) => f.ch === "all" || c.id === Number(f.ch));
+    let n = 0;
+    page("bank", `
+      <div class="section-title"><h2>전체 문제 보기</h2><span class="muted">장별로 모든 문제를 확인하고 인쇄할 수 있어요.</span></div>
+      <div class="card no-print row" style="gap:14px">
+        <label class="bank-select">장 <select id="fch"><option value="all">전체</option>${CHAPTERS.map((c) => `<option value="${c.id}" ${String(c.id) === String(f.ch) ? "selected" : ""}>${c.id}장 ${esc(c.short)}</option>`).join("")}</select></label>
+        <label class="bank-select">유형 <select id="fkind">${[["all", "전체"], ["q", "객관식"], ["p", "출력 예측"], ["c", "코딩"]].map(([v, l]) => `<option value="${v}" ${v === f.kind ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="chip"><input type="checkbox" id="fans" ${f.ans ? "checked" : ""}><span>정답·해설 모두 펼치기</span></label>
+        <span class="spacer"></span>
+        <a class="btn sm" href="#/bank">← 문제은행</a>
+        <button class="btn sm" onclick="window.print()">인쇄 / PDF 저장</button>
+      </div>
+      <div class="print-only" style="margin-bottom:12px"><b>컴퓨팅적사고와 코딩기초 문제은행</b>${f.ans ? " (정답 포함)" : ""}</div>
+      ${chs.map((c) => {
+        const parts = [];
+        if (f.kind === "all" || f.kind === "q") c.quiz.forEach((q) => { n++; parts.push(`<div class="bank-q"><div class="q-head"><span class="q-num">${n}</span><span class="tag blue">객관식</span><span class="tag">${q.source === "교재" ? "교재 연습문제" : "추가 문제"}</span></div>
+          <p class="q-text">${md(q.q)}</p>${q.code ? `<pre class="static">${highlight(q.code)}</pre>` : ""}
+          <ol class="bank-opts">${q.options.map((o) => `<li>${md(o)}</li>`).join("")}</ol>
+          <details ${f.ans ? "open" : ""}><summary>정답 · 해설</summary><div class="explain ok"><b class="res">정답: ${q.answer + 1}번</b>${md(q.explain)}</div></details></div>`); });
+        if (f.kind === "all" || f.kind === "p") c.predict.forEach((p) => { n++; parts.push(`<div class="bank-q"><div class="q-head"><span class="q-num">${n}</span><span class="tag yellow">출력 예측</span></div>
+          <p class="q-text">${md(p.q)}</p><pre class="static">${highlight(p.code)}</pre>
+          <details ${f.ans ? "open" : ""}><summary>정답 · 해설</summary><div class="explain ok"><pre class="bank-ans">${esc(p.answer)}</pre>${md(p.explain)}</div></details></div>`); });
+        if (f.kind === "all" || f.kind === "c") c.coding.forEach((p) => { n++; parts.push(`<div class="bank-q"><div class="q-head"><span class="q-num">${n}</span><span class="tag green">코딩</span><b>${esc(p.title)}</b><span class="stars">${stars(p.level)}</span>${S.coding[p.id]?.passed ? `<span class="tag green">통과</span>` : ""}</div>
+          <div class="q-text" style="font-weight:400">${md(p.desc)}</div>
+          <div class="row no-print"><a class="btn sm primary" href="#/ch/${c.id}/coding/${p.id}">풀러 가기 · 자동 채점</a></div>
+          <details ${f.ans ? "open" : ""}><summary>모범 답안</summary><pre class="static">${highlight(p.solution)}</pre></details></div>`); });
+        return parts.length ? `<section class="card bank-ch"><h3 class="bank-ch-title"><span class="cat cat-${catOf(c.id).key}">${c.id}장</span> ${esc(c.title)}</h3>${parts.join("")}</section>` : "";
+      }).join("")}`);
+    $("#fch").onchange = (e) => { f.ch = e.target.value; bankList(); };
+    $("#fkind").onchange = (e) => { f.kind = e.target.value; bankList(); };
+    $("#fans").onchange = (e) => { f.ans = e.target.checked; $$("details").forEach((d) => (d.open = f.ans)); };
+  }
+
   /* ================= 라우터 ================= */
   function route() {
     const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -646,6 +848,7 @@
     else if (parts[0] === "playground") viewPlayground();
     else if (parts[0] === "review") viewReview();
     else if (parts[0] === "report") viewReport();
+    else if (parts[0] === "bank") viewBank(parts[1]);
     else viewHome();
   }
 
