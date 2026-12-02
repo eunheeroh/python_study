@@ -203,7 +203,7 @@
   const app = () => $("#app");
   function sidebar(activeId) {
     return `<aside class="sidebar" id="sidebar">
-      <h4>CHAPTERS</h4>
+      <h4>목차</h4>
       ${CHAPTERS.map((c) => { const s = chStats(c); return `
         <a class="side-item ${c.id === activeId ? "active" : ""}" href="#/ch/${c.id}">
           <span class="num">${String(c.id).padStart(2, "0")}</span>
