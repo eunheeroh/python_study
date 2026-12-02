@@ -186,8 +186,9 @@
   function chStats(ch) {
     const read = (S.read[ch.id] || []).length;
     const q = S.quiz[ch.id] || {}, p = S.predict[ch.id] || {};
-    const quizDone = Object.keys(q).length, quizOk = Object.values(q).filter((x) => x.correct).length;
-    const predOk = Object.values(p).filter((x) => x.correct).length;
+    const qv = Object.entries(q).filter(([i]) => Number(i) < ch.quiz.length).map(([, v]) => v);
+    const quizDone = qv.length, quizOk = qv.filter((x) => x.correct).length;
+    const predOk = Object.entries(p).filter(([i, x]) => Number(i) < ch.predict.length && x.correct).length;
     const codeOk = ch.coding.filter((c) => S.coding[c.id]?.passed).length;
     const total = ch.sections.length + ch.quiz.length + ch.predict.length + ch.coding.length;
     const done = read + quizDone + predOk + codeOk;
@@ -274,7 +275,7 @@
             <div class="top"><span class="cat cat-${catOf(c.id).key}">${catOf(c.id).label}</span><span class="ch-no">CHAPTER ${String(c.id).padStart(2, "0")}</span></div>
             <h3>${esc(c.title)}</h3>
             <p>${esc(c.summary)}</p>
-            <div class="meta"><span class="tag">개념 ${c.sections.length}</span><span class="tag blue">객관식 ${c.quiz.length}</span><span class="tag yellow">출력예측 ${c.predict.length}</span><span class="tag green">코딩 ${c.coding.length}</span></div>
+            <div class="meta"><span class="tag">개념 ${c.sections.length}</span>${c.quiz.length ? `<span class="tag">객관식 ${c.quiz.length}</span>` : ""}${c.predict.length ? `<span class="tag">출력예측 ${c.predict.length}</span>` : ""}${c.coding.length ? `<span class="tag">코딩 ${c.coding.length}</span>` : ""}</div>
             <div class="foot"><div class="progress ${s.pct === 100 ? "green" : ""}"><i style="width:${s.pct}%"></i></div><b>${s.pct}%</b></div>
           </a>`; }).join("")}
       </div>`);
@@ -285,7 +286,8 @@
   function viewChapter(id, tab = "learn", sub) {
     const ch = chById(id);
     if (!ch) return viewHome();
-    if (!TABS.some((t) => t[0] === tab)) tab = "learn";
+    const tabs = TABS.filter(([k]) => k === "learn" || (k === "quiz" ? ch.quiz : k === "predict" ? ch.predict : ch.coding).length);
+    if (!tabs.some((t) => t[0] === tab)) tab = "learn";
     setNav("");
     S.last = { ch: ch.id, tab }; save();
     const s = chStats(ch);
@@ -298,7 +300,7 @@
         <h1>${esc(ch.title)}</h1>
         <p>${esc(ch.summary)}</p>
         <div class="prog-line"><div class="progress"><i style="width:${s.pct}%"></i></div><span>이 장 진도 <b>${s.pct}%</b></span></div>
-        <nav class="tabs">${TABS.map(([k, l]) => `<a href="#/ch/${ch.id}/${k}" class="${k === tab ? "active" : ""}">${l} <span class="cnt">${counts[k]}</span></a>`).join("")}</nav>
+        <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/ch/${ch.id}/${k}" class="${k === tab ? "active" : ""}">${l} <span class="cnt" data-k="${k}">${counts[k]}</span></a>`).join("")}</nav>
       </section>
       <div id="tab"></div>
       <div class="row no-print" style="margin-top:26px">
@@ -311,8 +313,8 @@
   }
   const refreshCounts = (ch) => {
     const s = chStats(ch);
-    const vals = [`${s.read}/${ch.sections.length}`, `${s.quizDone}/${ch.quiz.length}`, `${s.predOk}/${ch.predict.length}`, `${s.codeOk}/${ch.coding.length}`];
-    $$(".tabs .cnt").forEach((el, i) => (el.textContent = vals[i]));
+    const vals = { learn: `${s.read}/${ch.sections.length}`, quiz: `${s.quizDone}/${ch.quiz.length}`, predict: `${s.predOk}/${ch.predict.length}`, coding: `${s.codeOk}/${ch.coding.length}` };
+    $$(".tabs .cnt").forEach((el) => (el.textContent = vals[el.dataset.k]));
     const bar = $(".ch-head .progress i"); if (bar) bar.style.width = s.pct + "%";
     const pb = $(".ch-head .prog-line b"); if (pb) pb.textContent = s.pct + "%";
     const side = $(`.side-item[href="#/ch/${ch.id}"] .pct`);
@@ -335,7 +337,7 @@
           <div class="section-done no-print"><button class="btn ${read.has(i) ? "" : "primary"}" data-done="${i}">${read.has(i) ? "✓ 학습 완료됨 (취소)" : "✓ 이 내용을 이해했어요"}</button></div>
         </section>`).join("")}
       <section class="card summary-card"><h2 style="margin:0 0 10px;font-size:19px">📌 핵심 정리</h2><ul>${ch.summaryPoints.map((p) => `<li>${md(p)}</li>`).join("")}</ul>
-        <div class="row" style="margin-top:14px"><a class="btn primary" href="#/ch/${ch.id}/quiz">객관식 문제 풀러 가기 →</a></div></section>`;
+        <div class="row" style="margin-top:14px">${ch.quiz.length ? `<a class="btn primary" href="#/ch/${ch.id}/quiz">객관식 문제 풀러 가기 →</a>` : CHAPTERS[CHAPTERS.indexOf(ch) + 1] ? `<a class="btn primary" href="#/ch/${CHAPTERS[CHAPTERS.indexOf(ch) + 1].id}">다음 장으로 →</a>` : ""}</div></section>`;
     // 코드 블록 마운트
     ch.sections.forEach((s, i) => s.blocks.forEach((b, bi) => {
       if (b.t !== "code") return;
@@ -555,9 +557,9 @@
     const items = [];
     CHAPTERS.forEach((ch) => {
       const q = S.quiz[ch.id] || {};
-      Object.entries(q).forEach(([i, r]) => { if (!r.correct) items.push({ ch, kind: "객관식", i: Number(i), r }); });
+      Object.entries(q).forEach(([i, r]) => { if (!r.correct && ch.quiz[i]) items.push({ ch, kind: "객관식", i: Number(i), r }); });
       const p = S.predict[ch.id] || {};
-      Object.entries(p).forEach(([i, r]) => { if (r.tried && !r.correct) items.push({ ch, kind: "출력예측", i: Number(i), r }); });
+      Object.entries(p).forEach(([i, r]) => { if (r.tried && !r.correct && ch.predict[i]) items.push({ ch, kind: "출력예측", i: Number(i), r }); });
       ch.coding.forEach((c) => { const r = S.coding[c.id]; if (r?.attempts && !r.passed) items.push({ ch, kind: "코딩", c, r }); });
     });
     page(null, `
@@ -653,10 +655,13 @@
     });
     return out;
   }
-  // 장별 학습에서 틀린 문제 + 모의고사에서 틀린 문제
+  // 모의고사 출제 대상 장 (1장 개발 환경은 제외)
+  const EXAM_EXCLUDE = [1];
+  const examChapters = () => CHAPTERS.filter((c) => !EXAM_EXCLUDE.includes(c.id));
+  // 장별 학습에서 틀린 문제 + 모의고사에서 틀린 문제 (출제 대상 장만)
   function wrongKeys() {
-    const B = bankState(), set = new Set(Object.keys(B.wrong));
-    CHAPTERS.forEach((c) => {
+    const B = bankState(), set = new Set(Object.keys(B.wrong).filter((k) => !EXAM_EXCLUDE.includes(Number(k.split(":")[0]))));
+    examChapters().forEach((c) => {
       Object.entries(S.quiz[c.id] || {}).forEach(([i, r]) => { if (!r.correct) set.add(`${c.id}:q:${i}`); });
       Object.entries(S.predict[c.id] || {}).forEach(([i, r]) => { if (r.tried && !r.correct) set.add(`${c.id}:p:${i}`); });
     });
@@ -673,11 +678,12 @@
 
   function bankSetup() {
     const B = S.bank;
-    const nQ = CHAPTERS.reduce((a, c) => a + c.quiz.length, 0), nP = CHAPTERS.reduce((a, c) => a + c.predict.length, 0), nC = CHAPTERS.reduce((a, c) => a + c.coding.length, 0);
+    const EX = examChapters();
+    const nQ = EX.reduce((a, c) => a + c.quiz.length, 0), nP = EX.reduce((a, c) => a + c.predict.length, 0), nC = CHAPTERS.reduce((a, c) => a + c.coding.length, 0);
     const wrongN = wrongKeys().size;
     const cur = B.current && !B.current.submitted ? B.current : null;
     page("bank", `
-      <div class="section-title"><h2>문제은행</h2><span class="muted">전 장의 문제를 모아 시험처럼 풀어 보세요. 모의고사 기록은 장별 진도와 따로 저장됩니다.</span></div>
+      <div class="section-title"><h2>문제은행</h2><span class="muted">2~9장의 문제를 모아 시험처럼 풀어 보세요. 모의고사 기록은 장별 진도와 따로 저장됩니다.</span></div>
       <div class="bank-stats">
         <div><b>${nQ}</b><span>객관식</span></div>
         <div><b>${nP}</b><span>출력 예측</span></div>
@@ -688,7 +694,7 @@
       <div class="card">
         <h3 style="margin:0 0 14px;font-size:20px">모의고사 만들기</h3>
         <div class="bank-field"><label>출제 범위</label>
-          <div class="chips" id="chs">${CHAPTERS.map((c) => `<label class="chip"><input type="checkbox" value="${c.id}" checked><span>${c.id}장 ${esc(c.short)}</span></label>`).join("")}</div>
+          <div class="chips" id="chs">${EX.map((c) => `<label class="chip"><input type="checkbox" value="${c.id}" checked><span>${c.id}장 ${esc(c.short)}</span></label>`).join("")}</div>
           <div class="row" style="margin-top:8px"><button class="btn sm ghost" id="allOn">전체 선택</button><button class="btn sm ghost" id="allOff">전체 해제</button></div>
         </div>
         <div class="bank-field"><label>문제 유형</label>
@@ -727,7 +733,7 @@
       if (s.cnt) items = items.slice(0, s.cnt);
       if (!items.length) return;
       if (cur && !confirm("풀던 모의고사가 있어요. 새로 시작할까요?")) return;
-      const range = s.chs.length === CHAPTERS.length ? "전체 장" : s.chs.map((c) => c + "장").join(", ");
+      const range = s.chs.length === EX.length ? "전체 장" : s.chs.map((c) => c + "장").join(", ");
       const label = `${range} · ${s.kinds.map((k) => (k === "q" ? "객관식" : "출력예측")).join("+")}${s.onlyWrong ? " · 오답" : ""}`;
       S.bank.current = { items, answers: {}, submitted: false, label, at: Date.now() }; save();
       location.hash = "#/bank/exam";
@@ -737,6 +743,9 @@
   function bankExam() {
     const E = S.bank.current;
     if (!E) { location.hash = "#/bank"; return; }
+    // 삭제된 문제가 포함된 예전 모의고사는 남은 문제만으로 진행
+    if (!E.submitted && E.items.some((it) => !bankItem(it))) { E.items = E.items.filter((it) => bankItem(it)); E.answers = {}; save(); }
+    if (!E.items.length) { S.bank.current = null; save(); location.hash = "#/bank"; return; }
     const done = E.submitted;
     const answered = () => Object.values(E.answers).filter((v) => v !== "" && v != null).length;
     const res = E.result || {};
