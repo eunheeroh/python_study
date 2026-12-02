@@ -434,6 +434,122 @@
     if (side) { side.textContent = s.pct === 100 ? "✓" : s.pct + "%"; side.classList.toggle("done", s.pct === 100); }
   };
 
+  /* ================= 설명 듣기 (브라우저 내장 한국어 음성) ================= */
+  const Narrator = (() => {
+    const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
+    const RATES = [0.8, 1, 1.2, 1.5];
+    let queue = [], idx = 0, gen = 0, playing = false, paused = false, label = "", title = "", rate = RATES.includes(Number(S.ttsRate)) ? Number(S.ttsRate) : 1;
+    let bar = null, cur = null;
+    if (synth) synth.addEventListener?.("voiceschanged", () => {});
+    function voice() {
+      const vs = synth.getVoices().filter((v) => /^ko/i.test(v.lang));
+      for (const re of [/Google/i, /Natural|Online/i, /SunHi|InJoon|Heami|Yuna|Sora/i]) { const v = vs.find((x) => re.test(x.name)); if (v) return v; }
+      return vs[0] || null;
+    }
+    function mark(el) {
+      if (cur) cur.classList.remove("speaking");
+      cur = el || null;
+      if (!cur) return;
+      cur.classList.add("speaking");
+      const r = cur.getBoundingClientRect();
+      if (r.top < 80 || r.bottom > window.innerHeight - 90) cur.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function ensureBar() {
+      if (bar) return bar;
+      bar = document.createElement("div");
+      bar.className = "tts-bar no-print"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "설명 듣기 재생기");
+      bar.innerHTML = `<span class="tts-eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="tts-label"></span><span class="tts-pos"></span>
+        <button class="tts-b" data-a="prev" aria-label="이전 문단">⏮</button><button class="tts-b tts-main" data-a="toggle" aria-label="일시정지">⏸</button><button class="tts-b" data-a="next" aria-label="다음 문단">⏭</button>
+        <button class="tts-b tts-rate" data-a="rate" aria-label="읽기 속도">1.0x</button><button class="tts-b" data-a="stop" aria-label="듣기 종료">✕</button>`;
+      document.body.appendChild(bar);
+      bar.onclick = (e) => {
+        const a = e.target.closest("[data-a]")?.dataset.a;
+        if (a === "toggle") toggle(); else if (a === "stop") stop(); else if (a === "next") jump(1); else if (a === "prev") jump(-1);
+        else if (a === "rate") { rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length]; S.ttsRate = rate; save(); if (playing && !paused) speakAt(idx); updateBar(); }
+      };
+      return bar;
+    }
+    function updateBar() {
+      if (!bar) return;
+      bar.classList.toggle("show", playing); bar.classList.toggle("paused", paused);
+      $(".tts-label", bar).textContent = title;
+      $(".tts-pos", bar).textContent = queue.length ? `${Math.min(idx + 1, queue.length)} / ${queue.length}` : "";
+      const m = $(".tts-main", bar); m.textContent = paused ? "▶" : "⏸"; m.setAttribute("aria-label", paused ? "계속 듣기" : "일시정지");
+      $(".tts-rate", bar).textContent = rate.toFixed(1) + "x";
+      $$(".say-btn").forEach((b) => b.classList.toggle("on", playing && b.dataset.sayKey === label));
+    }
+    function speakAt(i) {
+      const my = ++gen;
+      synth.cancel();
+      if (i >= queue.length) { stop(); return; }
+      idx = i; mark(queue[i].el); updateBar();
+      const u = new SpeechSynthesisUtterance(queue[i].text);
+      u.lang = "ko-KR"; const v = voice(); if (v) u.voice = v; u.rate = rate;
+      u.onend = () => { if (my === gen && playing && !paused) speakAt(idx + 1); };
+      u.onerror = (e) => { if (my !== gen || e.error === "interrupted" || e.error === "canceled") return; speakAt(idx + 1); };
+      synth.speak(u);
+    }
+    function play(items, lbl, ttl) {
+      if (!synth) { toast("이 브라우저는 음성 읽기를 지원하지 않아요. 크롬이나 엣지를 사용해 주세요.", "oops"); return; }
+      // 문장 단위로 나눠 읽기 (긴 문장은 일부 브라우저에서 중간에 끊기므로 쉼표에서 한 번 더 나눔)
+      items = items.filter((x) => x.text && x.text.trim()).flatMap((x) => x.text.split(/(?<=[^\d\s][.!?])\s+/).flatMap((s) => {
+        if (s.length <= 140) return [s];
+        const out = []; let buf = "";
+        for (const part of s.split(/(?<=,)\s+/)) { if ((buf + " " + part).length > 140 && buf) { out.push(buf); buf = part; } else buf = buf ? buf + " " + part : part; }
+        if (buf) out.push(buf); return out;
+      }).filter((s) => s.trim()).map((text) => ({ el: x.el, text })));
+      if (!items.length) return;
+      if (!voice() && synth.getVoices().length) toast("한국어 음성이 없어 기본 음성으로 읽어요. 크롬·엣지에서 더 자연스럽게 들려요.", "think");
+      queue = items; playing = true; paused = false; label = lbl; title = ttl || "";
+      ensureBar(); speakAt(0);
+    }
+    function stop() { gen++; playing = false; paused = false; queue = []; synth && synth.cancel(); mark(null); updateBar(); }
+    function toggle() {
+      if (!playing) return;
+      if (paused) { paused = false; speakAt(idx); } else { paused = true; gen++; synth.cancel(); }
+      updateBar();
+    }
+    function jump(d) { if (playing) { paused = false; speakAt(Math.max(0, Math.min(queue.length - 1, idx + d))); } }
+    return { play, stop, get playing() { return playing; }, get label() { return label; }, supported: !!synth };
+  })();
+
+  // 화면의 설명을 듣기 좋은 문장으로: 코드 기호는 우리말로 바꿔 읽는다
+  // 기호 하나만 있을 때는 기호 이름으로 ("`/`는 실수를 돌려준다" → "슬래시는 ...")
+  const SYMBOL_NAMES = { "+": "더하기", "-": "빼기", "*": "별표", "/": "슬래시", "//": "슬래시 두 개", "%": "퍼센트", "**": "별표 두 개", "=": "등호", "==": "등호 두 개", "!=": "느낌표 등호", ">": "크다", "<": "작다", ">=": "크거나 같다", "<=": "작거나 같다", "( )": "괄호", "()": "괄호", "#": "샵", ":": "콜론", "_": "언더바", "+=": "플러스 등호", "\\n": "역슬래시 n", "\\t": "역슬래시 t" };
+  function sayCode(t) {
+    const k = t.trim();
+    if (SYMBOL_NAMES[k]) return ` ${SYMBOL_NAMES[k]} `;
+    return " " + t.replace(/\(\)/g, "").replace(/==/g, " 같다 ").replace(/!=/g, " 같지 않다 ").replace(/>=/g, " 크거나 같다 ").replace(/<=/g, " 작거나 같다 ")
+      .replace(/\/\//g, " 몫 나누기 ").replace(/\*\*/g, " 거듭제곱 ").replace(/\+=/g, " 더해서 저장 ").replace(/-=/g, " 빼서 저장 ").replace(/=/g, " 등호 ")
+      .replace(/%/g, " 나머지 ").replace(/\*/g, " 곱하기 ").replace(/\//g, " 나누기 ").replace(/>/g, " 크다 ").replace(/</g, " 작다 ")
+      .replace(/\+/g, " 더하기 ").replace(/ - /g, " 빼기 ")
+      .replace(/\\n/g, " 역슬래시 n ").replace(/\\t/g, " 역슬래시 t ").replace(/#/g, " 샵 ").replace(/_/g, " 언더바 ")
+      .replace(/(?<!\d)\.|\.(?!\d)/g, " ") // 2.5 같은 소수점은 남기고 나머지 마침표 제거
+      .replace(/[\[\]{}"'`:;,()]/g, " ").replace(/\s+/g, " ") + " ";
+  }
+  // 표 칸: 기호·수식이 들어 있으면 코드처럼 읽기
+  const sayCell = (td) => (/[=+*/%<>]|\(\s*\)|^\s*-\s*$|\d - \d/.test(td.textContent) ? sayCode(td.textContent) : sayText(td)).trim();
+  function sayText(el) {
+    const c = el.cloneNode(true);
+    c.querySelectorAll("code").forEach((x) => x.replaceWith(sayCode(x.textContent)));
+    return c.textContent.replace(/→/g, ", ").replace(/[•▶✓☆★]/g, " ").replace(/\p{Extended_Pictographic}️?/gu, " ").replace(/\s+/g, " ").trim();
+  }
+  function sayItems(root) {
+    const items = [];
+    root.querySelectorAll("[data-say]").forEach((el) => {
+      const kind = el.dataset.say;
+      if (kind === "table") {
+        const head = [...el.querySelectorAll("th")].map((th) => sayText(th));
+        el.querySelectorAll("tbody tr").forEach((tr) => {
+          const cells = [...tr.children].map((td) => sayCell(td));
+          items.push({ el: tr, text: cells.map((v, i) => (i === 0 ? v : `${head[i] || ""} ${v}`)).join(", ") + "." });
+        });
+      } else if (kind === "list") el.querySelectorAll("li").forEach((li) => items.push({ el: li, text: sayText(li) }));
+      else items.push({ el, text: (kind === "tip" ? "팁. " : kind === "warn" ? "주의. " : "") + sayText(kind === "tip" || kind === "warn" ? el.lastElementChild : el) });
+    });
+    return items;
+  }
+
   /* ---------- 개념 학습 ---------- */
   function learnCoach(ch, read) {
     const readN = read.size, secN = ch.sections.length;
@@ -445,8 +561,11 @@
   }
   function tabLearn(ch, host) {
     const read = new Set(S.read[ch.id] || []);
+    const canSay = Narrator.supported;
+    const sayBtn = (key, label) => (canSay ? `<button class="say-btn no-print" data-say-key="${esc(key)}" aria-label="${esc(label)} 설명 듣기">🔊 <span>듣기</span></button>` : "");
     host.innerHTML = `
       <div id="learn-coach">${learnCoach(ch, read)}</div>
+      ${canSay ? `<div class="say-all no-print"><button class="btn sm" id="sayAll">🔊 이 장 개념 전체 듣기</button><span class="muted">설명을 소리로 들으며 따라 읽어 보세요. 코드는 읽지 않아요.</span></div>` : ""}
       <div class="card objectives">
         <div><h3 style="margin:0 0 8px">🎯 학습 목표</h3><ol>${ch.objectives.map((o) => `<li>${md(o)}</li>`).join("")}</ol></div>
         <div><h3 style="margin:0 0 8px">🔑 핵심 키워드</h3><div class="kw">${(ch.keywords || []).map((k) => `<span>${esc(k)}</span>`).join("")}</div></div>
@@ -454,11 +573,11 @@
       <nav class="toc" aria-label="이 장의 섹션">${ch.sections.map((s, i) => `<a href="#sec-${i}" data-go="${i}" class="${read.has(i) ? "done" : ""}">${read.has(i) ? "✓ " : ""}${esc(s.title)}</a>`).join("")}</nav>
       ${ch.sections.map((s, i) => `
         <section class="card lesson" id="sec-${i}">
-          <h2>${esc(s.title)} <span class="tag green" ${read.has(i) ? "" : "hidden"}>완료</span></h2>
+          <h2><span data-say="h">${esc(s.title)}</span> <span class="tag green" ${read.has(i) ? "" : "hidden"}>완료</span><span class="spacer"></span>${sayBtn(`${ch.id}-${i}`, s.title)}</h2>
           ${s.blocks.map((b, bi) => block(b, `${i}-${bi}`)).join("")}
           <div class="section-done no-print"><button class="btn ${read.has(i) ? "" : "primary"}" data-done="${i}">${read.has(i) ? "✓ 학습 완료됨 (취소)" : "✓ 이 내용을 이해했어요"}</button></div>
         </section>`).join("")}
-      <section class="card summary-card"><h2 style="margin:0 0 10px;font-size:19px">📌 핵심 정리</h2><ul>${ch.summaryPoints.map((p) => `<li>${md(p)}</li>`).join("")}</ul>
+      <section class="card summary-card" id="sec-sum"><h2 style="margin:0 0 10px;font-size:19px"><span data-say="h">📌 핵심 정리</span><span class="spacer"></span>${sayBtn(`${ch.id}-sum`, "핵심 정리")}</h2><ul data-say="list">${ch.summaryPoints.map((p) => `<li>${md(p)}</li>`).join("")}</ul>
         <div class="row" style="margin-top:14px">${ch.quiz.length ? `<a class="btn primary" href="#/ch/${ch.id}/quiz">객관식 문제 풀러 가기 →</a>` : CHAPTERS[CHAPTERS.indexOf(ch) + 1] ? `<a class="btn primary" href="#/ch/${CHAPTERS[CHAPTERS.indexOf(ch) + 1].id}">다음 장으로 →</a>` : ""}</div></section>`;
     // 코드 블록 마운트
     ch.sections.forEach((s, i) => s.blocks.forEach((b, bi) => {
@@ -469,6 +588,20 @@
         mountEditor($(".ed", el), { code: b.code, readonly: true, minLines: 1, plain: !!b.plain });
       } else codeBox(el, { code: b.code, stdin: b.stdin, output: b.output, note: b.note });
     }));
+    // 설명 듣기: 섹션별 / 핵심 정리 / 장 전체
+    $$(".say-btn", host).forEach((b) => (b.onclick = () => {
+      const key = b.dataset.sayKey;
+      if (Narrator.playing && Narrator.label === key) { Narrator.stop(); return; }
+      const sec = key.endsWith("-sum") ? $("#sec-sum", host) : $(`#sec-${key.split("-")[1]}`, host);
+      Narrator.play(sayItems(sec), key, key.endsWith("-sum") ? "핵심 정리" : ch.sections[Number(key.split("-")[1])].title);
+    }));
+    if ($("#sayAll", host)) $("#sayAll", host).onclick = () => {
+      const key = `${ch.id}-all`;
+      if (Narrator.playing && Narrator.label === key) { Narrator.stop(); return; }
+      const items = [{ el: $(".ch-head h1"), text: `${ch.id}장. ${ch.title}.` }];
+      $$(".lesson, #sec-sum", host).forEach((sec) => items.push(...sayItems(sec)));
+      Narrator.play(items, key, `${ch.id}장 전체`);
+    };
     // 해시 라우터와 겹치지 않도록 목차 링크는 스크롤만 처리
     $$("[data-go]", host).forEach((a) => (a.onclick = (e) => { e.preventDefault(); $(`#sec-${a.dataset.go}`).scrollIntoView({ behavior: "smooth", block: "start" }); }));
     // '이해했어요'는 해당 부분만 갱신 (예제 코드에 고친 내용이 지워지지 않도록 전체를 다시 그리지 않음)
@@ -489,12 +622,12 @@
   }
   function block(b, key) {
     switch (b.t) {
-      case "p": return `<p>${md(b.text)}</p>`;
-      case "h": return `<h3>${md(b.text)}</h3>`;
-      case "tip": return `<div class="callout tip"><span class="ci">TIP</span><div>${md(b.text)}</div></div>`;
-      case "warn": return `<div class="callout warn"><span class="ci">주의</span><div>${md(b.text)}</div></div>`;
-      case "list": return `<ul>${b.items.map((x) => `<li>${md(x)}</li>`).join("")}</ul>`;
-      case "table": return `<div style="overflow-x:auto"><table class="tbl"><thead><tr>${b.head.map((h) => `<th>${md(h)}</th>`).join("")}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+      case "p": return `<p data-say="p">${md(b.text)}</p>`;
+      case "h": return `<h3 data-say="h">${md(b.text)}</h3>`;
+      case "tip": return `<div class="callout tip" data-say="tip"><span class="ci">TIP</span><div>${md(b.text)}</div></div>`;
+      case "warn": return `<div class="callout warn" data-say="warn"><span class="ci">주의</span><div>${md(b.text)}</div></div>`;
+      case "list": return `<ul data-say="list">${b.items.map((x) => `<li>${md(x)}</li>`).join("")}</ul>`;
+      case "table": return `<div style="overflow-x:auto"><table class="tbl" data-say="table"><thead><tr>${b.head.map((h) => `<th>${md(h)}</th>`).join("")}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
       case "code": return `<div data-code="${key}"></div>`;
       default: return "";
     }
@@ -1024,6 +1157,7 @@
   /* ================= 라우터 ================= */
   function route() {
     const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+    Narrator.stop(); // 다른 화면으로 가면 듣기 종료
     window.scrollTo(0, 0);
     if (parts[0] === "ch") viewChapter(parts[1], parts[2], parts[3]);
     else if (parts[0] === "playground") viewPlayground();
