@@ -21,7 +21,7 @@ name = "홍길동"
 print(x, y, name)`, output: "10 20.0 홍길동" },
         { t: "h", text: "변수명 작성 규칙" },
         { t: "list", items: [
-          "첫 글자는 알파벳 또는 언더바(`_`)로 시작한다. 숫자로 시작할 수 없다.",
+          "첫 글자는 문자(영문자·한글 등) 또는 언더바(`_`)로 시작한다. 숫자로 시작할 수 없다. (보통은 영문자를 사용한다.)",
           "공백과 특수문자(`$`, `-` 등)를 넣을 수 없다.",
           "예약어(`False`, `if`, `for` 등)는 변수명으로 쓸 수 없다.",
           "대소문자를 구분한다. `Name`과 `name`은 서로 다른 변수이다."
@@ -86,7 +86,10 @@ print(float(a + b))
 print(b + int(c))
 print(str(b) + c)
 print(c + d)`, output: "15\n15.0\n210\n10200\n200300",
-          note: ["문자열끼리 `+` 하면 **연결**된다: \"200\" + \"300\" → \"200300\"", "`int(c)`로 바꾸면 숫자 덧셈이 된다: 10 + 200 → 210"] }
+          note: ["문자열끼리 `+` 하면 **연결**된다: \"200\" + \"300\" → \"200300\"", "`int(c)`로 바꾸면 숫자 덧셈이 된다: 10 + 200 → 210"] },
+        { t: "h", text: "문자열 반복: 문자열 * 정수" },
+        { t: "p", text: "문자열에 정수를 곱하면 문자열이 그 횟수만큼 **반복**된다." },
+        { t: "code", code: String.raw`print("ab" * 3)`, output: "ababab" }
       ]
     },
     {
@@ -123,7 +126,7 @@ print(n + 1, f * 2)`, stdin: "7\n1.5" },
         { t: "h", text: "f-문자열 포매팅" },
         { t: "p", text: "문자열 앞에 `f`를 붙이고 `{ }` 안에 변수나 수식을 넣으면 값이 자동으로 들어간다." },
         { t: "code", code: String.raw`name = input("what is your name?")
-print("Nice meet you, " + name)
+print("Nice to meet you, " + name)
 
 age = 20
 print(f"나이는 {age}살 입니다.")
@@ -172,7 +175,7 @@ print("당신의 평균 점수는 %.2f" % average_score)`, stdin: "89\n70\n80",
   ],
   quiz: [
     { source: "교재", q: "다음 중 파이썬에서 유효한 변수명이 **아닌** 것은?", options: ["my_name", "_count", "3score", "total_sum", "Data"], answer: 2,
-      explain: "변수명은 숫자로 시작할 수 없다. 첫 글자는 반드시 알파벳이나 언더바(_)여야 한다." },
+      explain: "변수명은 숫자로 시작할 수 없다." },
     { source: "교재", q: "`x = 10`일 때, `type(x)`의 결과로 올바른 것은?", options: ["<class 'float'>", "<class 'str'>", "<class 'int'>", "<class 'bool'>", "<class 'list'>"], answer: 2,
       explain: "10은 소수점이 없는 정수이므로 int이다. 10.0이었다면 float이 된다." },
     { source: "교재", q: "다음 코드의 실행 결과로 올바른 것은?", code: String.raw`print(17 // 5)`, options: ["3.4", "3", "2", "3.0", "4"], answer: 1,
@@ -217,7 +220,7 @@ age = input("나이: ")
 `,
       tests: [ { stdin: "홍길동\n20", expected: "안녕하세요, 홍길동님! 내년에는 21살이 됩니다." },
                { stdin: "김파이\n19", expected: "안녕하세요, 김파이님! 내년에는 20살이 됩니다." } ],
-      hint: "input()은 문자열을 돌려준다. 나이에 1을 더하려면 int()로 바꿔야 한다. f-문자열을 쓰면 편리하다.",
+      hint: "input()은 문자열을 돌려준다. 나이에 1을 더하려면 int()로 바꿔야 한다. 쉼표(,)로 나열하면 값 사이에 공백이 자동으로 들어가 형식이 달라질 수 있다. f-문자열을 쓰면 형식을 정확히 맞출 수 있다.",
       solution: String.raw`name = input("이름: ")
 age = int(input("나이: "))
 print(f"안녕하세요, {name}님! 내년에는 {age + 1}살이 됩니다.")` },
@@ -228,18 +231,18 @@ print(f"안녕하세요, {name}님! 내년에는 {age + 1}살이 됩니다.")` }
 b = int(input())
 `,
       tests: [ { stdin: "17\n5", expected: "몫: 3, 나머지: 2" }, { stdin: "100\n7", expected: "몫: 14, 나머지: 2" }, { stdin: "8\n4", expected: "몫: 2, 나머지: 0" } ],
-      hint: "몫은 `//`, 나머지는 `%` 연산자를 사용한다.",
+      hint: "몫은 `//`, 나머지는 `%` 연산자를 사용한다. 쉼표(,)로 나열하면 값 사이에 공백이 자동으로 들어가 형식이 달라질 수 있다. f-문자열을 쓰면 형식을 정확히 맞출 수 있다.",
       solution: String.raw`a = int(input())
 b = int(input())
 print(f"몫: {a // b}, 나머지: {a % b}")` },
     { id: "c2-3", level: 2, title: "평균 점수 계산기",
-      desc: "세 과목 점수(정수)를 입력받아 총점과 평균을 출력하시오. 평균은 **소수점 둘째 자리까지** 출력한다.",
+      desc: "세 과목 점수(정수)를 입력받아 총점과 평균을 출력하시오. 평균은 **소수점 둘째 자리까지** 출력한다. (예: 90.00처럼 끝자리 0도 표시)",
       inputDesc: "세 줄에 걸쳐 점수 3개", outputDesc: "첫째 줄: 총점: (합계)\n둘째 줄: 평균: (소수점 둘째 자리)",
       starter: String.raw`kor = int(input())
 eng = int(input())
 math = int(input())
 `,
-      tests: [ { stdin: "89\n70\n80", expected: "총점: 239\n평균: 79.67" }, { stdin: "100\n100\n95", expected: "총점: 295\n평균: 98.33" } ],
+      tests: [ { stdin: "89\n70\n80", expected: "총점: 239\n평균: 79.67" }, { stdin: "100\n100\n95", expected: "총점: 295\n평균: 98.33" }, { stdin: "90\n90\n90", expected: "총점: 270\n평균: 90.00" } ],
       hint: "`\"평균: %.2f\" % avg` 또는 `f\"평균: {avg:.2f}\"`를 사용한다.",
       solution: String.raw`kor = int(input())
 eng = int(input())

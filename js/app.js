@@ -9,10 +9,63 @@
 
   /* ================= 저장소 ================= */
   const KEY = "pystart_v1";
-  const blank = () => ({ name: "", sid: "", dept: "", read: {}, quiz: {}, predict: {}, coding: {}, playground: "", last: null, bank: { history: [], wrong: {}, current: null } });
+  // 저장된/가져온 기록을 형식에 맞게 정리 (잘못된 파일로 앱이 깨지거나 스크립트가 끼어드는 것 방지)
+  const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
+  const int = (x, d = 0) => (Number.isFinite(Number(x)) ? Math.trunc(Number(x)) : d);
+  const str = (x, max = 20000) => (typeof x === "string" ? x.slice(0, max) : "");
+  const mapObj = (o, f) => { const r = {}; if (isObj(o)) for (const [k, v] of Object.entries(o)) { const y = f(v, k); if (y !== undefined) r[k] = y; } return r; };
+  const KEY_RE = /^\d+:[qp]:\d+$/;
+  function sanitize(d) {
+    d = isObj(d) ? d : {};
+    const b = isObj(d.bank) ? d.bank : {};
+    const cur = isObj(b.current) && Array.isArray(b.current.items) ? b.current : null;
+    return {
+      name: str(d.name, 40), sid: str(d.sid, 40), dept: str(d.dept, 60), playground: str(d.playground),
+      read: mapObj(d.read, (v) => (Array.isArray(v) ? v.map((x) => int(x, -1)).filter((x) => x >= 0) : undefined)),
+      quiz: mapObj(d.quiz, (c) => mapObj(c, (r) => (isObj(r) ? { chosen: int(r.chosen, -1), correct: r.correct === true, retry: r.retry === true } : undefined))),
+      predict: mapObj(d.predict, (c) => mapObj(c, (r) => (isObj(r) ? { answer: str(r.answer, 4000), tried: r.tried === true, correct: r.correct === true, revealed: r.revealed === true, solvedAfterReveal: r.solvedAfterReveal === true } : undefined))),
+      coding: mapObj(d.coding, (r) => (isObj(r) ? { code: typeof r.code === "string" ? r.code.slice(0, 20000) : undefined, passed: r.passed === true, passedAt: str(r.passedAt, 40), attempts: int(r.attempts) } : undefined)),
+      last: isObj(d.last) && ["learn", "quiz", "predict", "coding"].includes(d.last.tab) ? { ch: int(d.last.ch, 1), tab: d.last.tab } : null,
+      days: Array.isArray(d.days) ? d.days.filter((x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x)).slice(-400) : [],
+      badges: Array.isArray(d.badges) ? d.badges.filter((x) => typeof x === "string" && /^[a-z0-9]+$/.test(x)) : [],
+      runs: int(d.runs), qretry: mapObj(d.qretry, () => 1),
+      bank: {
+        history: Array.isArray(b.history) ? b.history.filter(isObj).map((h) => ({ at: int(h.at), label: str(h.label, 200), total: Math.max(1, int(h.total, 1)), correct: int(h.correct) })).slice(-200) : [],
+        wrong: mapObj(b.wrong, (v, k) => (KEY_RE.test(k) ? 1 : undefined)),
+        mastered: mapObj(b.mastered, (v, k) => (KEY_RE.test(k) ? 1 : undefined)),
+        current: cur ? {
+          items: cur.items.filter(isObj).map((it) => ({ ch: int(it.ch), kind: it.kind === "p" ? "p" : "q", i: int(it.i) })),
+          answers: mapObj(cur.answers, (v) => (typeof v === "number" ? int(v) : typeof v === "string" ? v.slice(0, 4000) : undefined)),
+          submitted: cur.submitted === true, label: str(cur.label, 200), at: int(cur.at),
+          result: isObj(cur.result) && Array.isArray(cur.result.marks) ? { marks: cur.result.marks.map((x) => x === true), correct: int(cur.result.correct) } : undefined
+        } : null
+      }
+    };
+  }
   let S;
-  try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { S = blank(); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn(e); } };
+  try { S = sanitize(JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { S = sanitize({}); }
+  const ymd = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  let badgeTimer;
+  let saveTimer = null;
+  const flush = () => { clearTimeout(saveTimer); saveTimer = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.warn(e); } };
+  const save = () => {
+    // 학습한 날짜 기록 (연속 학습일 계산용)
+    S.days = Array.isArray(S.days) ? S.days : [];
+    const t = ymd();
+    if (!S.days.includes(t)) { S.days.push(t); if (S.days.length > 400) S.days.shift(); }
+    // 타이핑할 때마다 저장하면 느려지므로 잠깐 모아서 저장 (페이지를 떠날 때는 즉시 저장)
+    clearTimeout(saveTimer); saveTimer = setTimeout(flush, 250);
+    clearTimeout(badgeTimer); badgeTimer = setTimeout(() => checkBadges(), 400);
+  };
+  window.addEventListener("pagehide", flush);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
+  function streak() {
+    const set = new Set(S.days || []), d = new Date();
+    if (!set.has(ymd(d))) d.setDate(d.getDate() - 1);
+    let n = 0;
+    while (set.has(ymd(d))) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
   const ns = (obj, k) => (obj[k] = obj[k] || {});
 
   /* ================= 유틸 ================= */
@@ -42,9 +95,35 @@
   const norm = (s) => String(s ?? "").replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+$/, "")).join("\n").replace(/^\n+|\n+$/g, "");
   const stars = (n) => "★".repeat(n) + "☆".repeat(Math.max(0, 3 - n));
   let toastTimer;
-  function toast(msg) {
-    const t = $("#toast"); t.textContent = msg; t.classList.add("show");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  function toast(msg, mood) {
+    const t = $("#toast");
+    t.innerHTML = (mood && window.Mascot ? Mascot.svg(mood, 34) : "") + `<span>${esc(msg)}</span>`;
+    t.classList.toggle("with-mascot", !!mood);
+    t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), mood ? 2800 : 2200);
+  }
+
+  /* ================= 성취 배지 ================= */
+  const BADGES = [
+    { id: "run1", icon: "▶", name: "첫 실행", desc: "코드를 처음으로 실행했어요", test: () => (S.runs || 0) >= 1 },
+    { id: "run50", icon: "⚡", name: "실험가", desc: "코드를 50번 실행했어요", test: () => (S.runs || 0) >= 50 },
+    { id: "read10", icon: "📖", name: "개념 탐험가", desc: "개념 섹션 10개를 학습했어요", test: () => CHAPTERS.reduce((a, c) => a + chStats(c).read, 0) >= 10 },
+    { id: "quiz30", icon: "✅", name: "정답 30", desc: "객관식 30문제를 맞혔어요", test: () => CHAPTERS.reduce((a, c) => a + chStats(c).quizOk, 0) >= 30 },
+    { id: "code1", icon: "💻", name: "첫 통과", desc: "코딩 문제를 처음 통과했어요", test: () => CHAPTERS.some((c) => chStats(c).codeOk > 0) },
+    { id: "code10", icon: "🏅", name: "코더", desc: "코딩 문제 10개를 통과했어요", test: () => CHAPTERS.reduce((a, c) => a + chStats(c).codeOk, 0) >= 10 },
+    { id: "chdone", icon: "🎓", name: "완주", desc: "문제가 있는 장 하나를 100% 끝냈어요", test: () => CHAPTERS.some((c) => c.quiz.length && chStats(c).pct === 100) },
+    { id: "exam90", icon: "🏆", name: "시험 준비 완료", desc: "10문제 이상 모의고사에서 90점 이상", test: () => (S.bank?.history || []).some((h) => h.total >= 10 && h.correct / h.total >= 0.9) },
+    { id: "streak3", icon: "🔥", name: "3일 연속", desc: "3일 연속으로 학습했어요", test: () => streak() >= 3 },
+    { id: "streak7", icon: "🌟", name: "7일 연속", desc: "7일 연속으로 학습했어요", test: () => streak() >= 7 }
+  ];
+  function checkBadges() {
+    if (!CHAPTERS.length) return;
+    S.badges = Array.isArray(S.badges) ? S.badges : [];
+    const fresh = BADGES.filter((b) => !S.badges.includes(b.id) && b.test());
+    if (!fresh.length) return;
+    fresh.forEach((b) => S.badges.push(b.id));
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
+    toast(`배지 획득! ${fresh[0].icon} ${fresh[0].name}${fresh.length > 1 ? ` 외 ${fresh.length - 1}개` : ""}`, "cheer");
   }
 
   /* ================= 파이썬 하이라이터 ================= */
@@ -83,7 +162,7 @@
     LoadError: "인터넷 연결 후 새로고침해 주세요."
   };
   function renderResult(outEl, r) {
-    let html = r.out ? esc(r.out) : "";
+    let html = (r.out ? esc(r.out) : "") + (r.err ? `<span class="err">${esc(r.err)}</span>` : "");
     if (!r.ok) {
       const where = r.line ? `${r.line}번째 줄 · ` : "";
       html += `${html && !html.endsWith("\n") ? "\n" : ""}<span class="err">⚠ ${where}${esc(r.type)}${r.msg ? ": " + esc(r.msg) : ""}</span>`;
@@ -108,36 +187,43 @@
     }
     sync();
     ta.addEventListener("input", () => { sync(); onChange && onChange(ta.value); });
+    // execCommand를 쓰면 Ctrl+Z(되돌리기) 기록이 유지된다. 지원하지 않는 브라우저에서는 setRangeText로 대체
+    const replaceRange = (text, from, to) => {
+      ta.focus(); ta.setSelectionRange(from, to);
+      const ok = text ? document.execCommand("insertText", false, text) : document.execCommand("delete");
+      if (!ok) { ta.setRangeText(text, from, to, "end"); ta.dispatchEvent(new Event("input")); }
+    };
+    let escFree = false; // Esc 다음의 Tab은 에디터 밖으로 이동 (키보드 사용자용)
     ta.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229 || ta.readOnly) return; // 한글 조합 중·잠금 상태에서는 기본 동작 유지
       const { selectionStart: s, selectionEnd: en, value: v } = ta;
-      const put = (text, selS, selE) => { ta.setRangeText(text, s, en, "end"); if (selS != null) ta.setSelectionRange(selS, selE ?? selS); ta.dispatchEvent(new Event("input")); };
+      if (e.key === "Escape") { escFree = true; return; }
+      if (e.key === "Tab" && escFree) { escFree = false; return; }
+      escFree = false;
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); onRun && onRun(); return; }
       if (e.key === "Tab") {
         e.preventDefault();
         const ls = v.lastIndexOf("\n", s - 1) + 1;
-        if (e.shiftKey) {
+        const multi = s !== en && v.slice(s, en).includes("\n");
+        if (e.shiftKey || multi) {
           const lineEnd = v.indexOf("\n", en); const le = lineEnd < 0 ? v.length : lineEnd;
-          const block = v.slice(ls, le).split("\n").map((l) => l.replace(/^ {1,4}/, "")).join("\n");
-          ta.setRangeText(block, ls, le, "select"); ta.dispatchEvent(new Event("input"));
-        } else if (s !== en && v.slice(s, en).includes("\n")) {
-          const lineEnd = v.indexOf("\n", en); const le = lineEnd < 0 ? v.length : lineEnd;
-          const block = v.slice(ls, le).split("\n").map((l) => "    " + l).join("\n");
-          ta.setRangeText(block, ls, le, "select"); ta.dispatchEvent(new Event("input"));
-        } else put("    ");
-      } else if (e.key === "Enter") {
+          const block = v.slice(ls, le).split("\n").map((l) => (e.shiftKey ? l.replace(/^ {1,4}/, "") : "    " + l)).join("\n");
+          if (block !== v.slice(ls, le)) { replaceRange(block, ls, le); ta.setSelectionRange(ls, ls + block.length); }
+        } else replaceRange("    ", s, en);
+      } else if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         const ls = v.lastIndexOf("\n", s - 1) + 1;
         const line = v.slice(ls, s);
         let ind = line.match(/^ */)[0];
         if (/:\s*(#.*)?$/.test(line)) ind += "    ";
-        put("\n" + ind);
+        replaceRange("\n" + ind, s, en);
       } else if (e.key === "Backspace" && s === en) {
         const ls = v.lastIndexOf("\n", s - 1) + 1;
         const before = v.slice(ls, s);
         if (before.length && /^ +$/.test(before)) {
           e.preventDefault();
           const del = before.length % 4 || 4;
-          ta.setRangeText("", s - del, s, "end"); ta.dispatchEvent(new Event("input"));
+          replaceRange("", s - del, s);
         }
       }
     });
@@ -159,7 +245,7 @@
           <button class="btn sm run">▶ 실행</button></div>
         <div class="ed"></div>
         <div class="io">
-          ${hasInput ? `<div class="stdin-wrap"><label>⌨ 입력값 (input()에 한 줄씩 차례로 들어갑니다)</label><textarea class="stdin" rows="${Math.min(4, Math.max(1, (stdin || "").split("\n").length))}"></textarea></div>` : ""}
+          ${hasInput ? `<div class="stdin-wrap"><label>⌨ 입력값 (input()에 한 줄씩 차례로 들어갑니다)</label><textarea class="stdin" aria-label="입력값 (한 줄에 하나씩)" rows="${Math.min(4, Math.max(1, (stdin || "").split("\n").length))}"></textarea></div>` : ""}
           <pre class="output"><span class="ph">▶ 실행 버튼(또는 Ctrl+Enter)을 눌러 결과를 확인하세요.</span></pre>
         </div>
         ${output != null ? `<div class="expected">📘 교재 실행 결과<pre>${esc(output)}</pre></div>` : ""}
@@ -171,11 +257,16 @@
     async function run() {
       runBtn.disabled = true; runBtn.textContent = "⏳ 실행 중";
       outEl.innerHTML = Py.status === "ready" ? `<span class="ph">실행 중...</span>` : `<span class="sys">파이썬을 준비하는 중입니다... (처음 한 번만 10초 정도 걸려요)</span>`;
-      let first = true;
-      const r = await Py.run(editor.value, { stdin: stdinEl ? stdinEl.value : "", onOut: (t) => { if (first) { outEl.textContent = ""; first = false; } outEl.textContent += t; } });
+      // 실행 중 출력은 화면 갱신 주기에 맞춰 한 번에 붙인다 (출력이 많아도 화면이 멈추지 않도록)
+      let first = true, pending = "", raf = 0;
+      const paint = () => { raf = 0; if (first) { outEl.textContent = ""; first = false; } outEl.append(pending); pending = ""; };
+      const r = await Py.run(editor.value, { stdin: stdinEl ? stdinEl.value : "", onOut: (t) => { pending += t; if (!raf) raf = requestAnimationFrame(paint); } });
+      if (raf) cancelAnimationFrame(raf);
       renderResult(outEl, r);
       runBtn.disabled = false; runBtn.textContent = "▶ 실행";
-      if (persistKey) { S[persistKey] = editor.value; save(); }
+      S.runs = (S.runs || 0) + 1;
+      if (persistKey) S[persistKey] = editor.value;
+      save();
     }
     runBtn.onclick = run;
     $(".reset", host).onclick = () => { editor.value = code; if (stdinEl) stdinEl.value = stdin || ""; outEl.innerHTML = `<span class="ph">원래 코드로 되돌렸습니다.</span>`; };
@@ -229,6 +320,22 @@
   const CATS = { 1: ["setup", "개발 환경"], 2: ["basic", "기초 문법"], 3: ["basic", "기초 문법"], 4: ["flow", "제어 구조"], 5: ["flow", "제어 구조"], 6: ["flow", "제어 구조"], 7: ["data", "자료 구조"], 8: ["func", "함수"], 9: ["data", "자료 구조"] };
   const catOf = (id) => { const c = CATS[id] || ["basic", "파이썬"]; return { key: c[0], label: c[1] }; };
 
+  /* 다음에 할 학습 추천: 앞 장부터 개념 → 객관식 → 출력 예측 → 코딩 순서로 아직 안 한 것 */
+  function nextStep() {
+    for (const c of CHAPTERS) {
+      const read = new Set(S.read[c.id] || []);
+      const si = c.sections.findIndex((_, i) => !read.has(i));
+      if (si >= 0) return { href: `#/ch/${c.id}/learn`, text: `Ch.${c.id} 개념 학습 · ${c.sections[si].title}` };
+      const q = S.quiz[c.id] || {};
+      if (c.quiz.some((_, i) => !q[i])) return { href: `#/ch/${c.id}/quiz`, text: `Ch.${c.id} ${c.short} · 객관식 문제 풀기` };
+      const p = S.predict[c.id] || {};
+      if (c.predict.some((_, i) => !p[i]?.correct)) return { href: `#/ch/${c.id}/predict`, text: `Ch.${c.id} ${c.short} · 출력 예측 도전` };
+      const cd = c.coding.find((x) => !S.coding[x.id]?.passed);
+      if (cd) return { href: `#/ch/${c.id}/coding/${cd.id}`, text: `Ch.${c.id} 코딩 실습 · ${cd.title}` };
+    }
+    return null;
+  }
+
   /* ================= 홈 ================= */
   function viewHome() {
     setNav("home");
@@ -250,15 +357,21 @@
             <div class="stat"><b>${st.pct}%</b><span>전체 진도</span></div>
             <div class="stat"><b>${st.quizOk}<small>/${st.quizN}</small></b><span>객관식 정답</span></div>
             <div class="stat"><b>${st.codeOk}<small>/${st.codeN}</small></b><span>코딩 문제 통과</span></div>
+            <div class="stat"><b>${streak()}<small>일</small></b><span>연속 학습</span></div>
           </div>
           <div class="progress"><i style="width:${st.pct}%"></i></div>
         </div>
         <div class="mockup" aria-hidden="true">
+          <div class="mockup-mascot">${Mascot.svg(st.pct >= 100 ? "cheer" : "happy", 92)}</div>
           <div class="mockup-bar"><span class="dots"><i></i><i></i><i></i></span><span>hello.py</span></div>
           <pre>${highlight(`# 나의 첫 파이썬 프로그램\nname = input("이름: ")\nfor i in range(3):\n    print(f"{i + 1}. 안녕, {name}!")`)}</pre>
           <div class="mockup-out"><span class="prompt">$</span> python hello.py<br>이름: 파이썬<br>1. 안녕, 파이썬!<br>2. 안녕, 파이썬!<br>3. 안녕, 파이썬!</div>
         </div>
       </section>
+
+      ${(() => { const n = nextStep(); return `<div class="today card">
+        ${Mascot.coach(n ? "idle" : "cheer", n ? `<span class="muted" style="font-size:13px">오늘의 추천 학습</span><div class="today-title">${esc(n.text)}</div><div class="muted" style="font-size:14px">${esc(Mascot.tip())}</div>` : `<div class="today-title">모든 학습을 끝냈어요! 정말 대단해요.</div><div class="muted" style="font-size:14px">문제은행 모의고사로 실력을 점검해 보세요.</div>`, { size: 84, name: false })}
+        <a class="btn primary" href="${n ? n.href : "#/bank"}">${n ? "바로 시작하기 →" : "모의고사 보러 가기 →"}</a></div>`; })()}
 
       <div class="section-title"><h2>학습 방법</h2><span class="muted">각 장은 4단계로 구성되어 있어요</span></div>
       <div class="steps">
@@ -322,17 +435,26 @@
   };
 
   /* ---------- 개념 학습 ---------- */
+  function learnCoach(ch, read) {
+    const readN = read.size, secN = ch.sections.length;
+    const msg = readN === 0
+      ? `이번 장에서는 ${esc(ch.summary)}<br><span class="muted">예제는 ▶ 실행으로 직접 돌려 보고, 값을 바꿔 다시 실행해 보세요. 다 읽은 섹션은 아래 <b>'이해했어요'</b>를 눌러 체크해요.</span>`
+      : readN < secN ? `좋아요! ${secN}개 섹션 중 <b>${readN}개</b>를 끝냈어요. 다음은 <b>${esc(ch.sections[ch.sections.findIndex((_, i) => !read.has(i))].title)}</b> 차례예요.`
+      : `개념 학습 완료! ${ch.quiz.length ? "이제 문제로 확인해 볼까요? 바로 풀어야 오래 기억에 남아요." : "다음 장으로 넘어가 볼까요?"}`;
+    return Mascot.coach(readN >= secN ? "cheer" : readN ? "happy" : "idle", msg, { cls: "coach-card" });
+  }
   function tabLearn(ch, host) {
     const read = new Set(S.read[ch.id] || []);
     host.innerHTML = `
+      <div id="learn-coach">${learnCoach(ch, read)}</div>
       <div class="card objectives">
         <div><h3 style="margin:0 0 8px">🎯 학습 목표</h3><ol>${ch.objectives.map((o) => `<li>${md(o)}</li>`).join("")}</ol></div>
         <div><h3 style="margin:0 0 8px">🔑 핵심 키워드</h3><div class="kw">${(ch.keywords || []).map((k) => `<span>${esc(k)}</span>`).join("")}</div></div>
       </div>
-      <div class="toc">${ch.sections.map((s, i) => `<a href="javascript:void 0" data-go="${i}" class="${read.has(i) ? "done" : ""}">${read.has(i) ? "✓ " : ""}${esc(s.title)}</a>`).join("")}</div>
+      <nav class="toc" aria-label="이 장의 섹션">${ch.sections.map((s, i) => `<a href="#sec-${i}" data-go="${i}" class="${read.has(i) ? "done" : ""}">${read.has(i) ? "✓ " : ""}${esc(s.title)}</a>`).join("")}</nav>
       ${ch.sections.map((s, i) => `
         <section class="card lesson" id="sec-${i}">
-          <h2>${esc(s.title)} ${read.has(i) ? `<span class="tag green">완료</span>` : ""}</h2>
+          <h2>${esc(s.title)} <span class="tag green" ${read.has(i) ? "" : "hidden"}>완료</span></h2>
           ${s.blocks.map((b, bi) => block(b, `${i}-${bi}`)).join("")}
           <div class="section-done no-print"><button class="btn ${read.has(i) ? "" : "primary"}" data-done="${i}">${read.has(i) ? "✓ 학습 완료됨 (취소)" : "✓ 이 내용을 이해했어요"}</button></div>
         </section>`).join("")}
@@ -347,13 +469,22 @@
         mountEditor($(".ed", el), { code: b.code, readonly: true, minLines: 1, plain: !!b.plain });
       } else codeBox(el, { code: b.code, stdin: b.stdin, output: b.output, note: b.note });
     }));
-    $$("[data-go]", host).forEach((a) => (a.onclick = () => $(`#sec-${a.dataset.go}`).scrollIntoView({ behavior: "smooth", block: "start" })));
+    // 해시 라우터와 겹치지 않도록 목차 링크는 스크롤만 처리
+    $$("[data-go]", host).forEach((a) => (a.onclick = (e) => { e.preventDefault(); $(`#sec-${a.dataset.go}`).scrollIntoView({ behavior: "smooth", block: "start" }); }));
+    // '이해했어요'는 해당 부분만 갱신 (예제 코드에 고친 내용이 지워지지 않도록 전체를 다시 그리지 않음)
     $$("[data-done]", host).forEach((btn) => (btn.onclick = () => {
       const i = Number(btn.dataset.done);
       const arr = new Set(S.read[ch.id] || []);
-      if (arr.has(i)) arr.delete(i); else { arr.add(i); toast("학습 완료! 잘하고 있어요 👍"); }
+      const on = !arr.has(i);
+      if (on) { arr.add(i); toast(arr.size === ch.sections.length ? "이 장의 개념을 모두 학습했어요!" : "학습 완료! 잘하고 있어요", arr.size === ch.sections.length ? "cheer" : "happy"); } else arr.delete(i);
       S.read[ch.id] = [...arr]; save();
-      const y = window.scrollY; tabLearn(ch, host); window.scrollTo(0, y); refreshCounts(ch);
+      btn.className = "btn " + (on ? "" : "primary");
+      btn.textContent = on ? "✓ 학습 완료됨 (취소)" : "✓ 이 내용을 이해했어요";
+      $(`#sec-${i} h2 .tag`, host).hidden = !on;
+      const t = $(`.toc [data-go="${i}"]`, host);
+      t.classList.toggle("done", on); t.textContent = (on ? "✓ " : "") + ch.sections[i].title;
+      $("#learn-coach", host).innerHTML = learnCoach(ch, arr);
+      refreshCounts(ch);
     }));
   }
   function block(b, key) {
@@ -391,14 +522,24 @@
             if (r) { if (oi === q.answer) cls = "is-answer"; else if (oi === r.chosen) cls = "is-wrong"; }
             return `<button class="opt ${cls}" data-q="${i}" data-o="${oi}" ${r ? "disabled" : ""}><span class="mark">${oi + 1}</span><span>${md(o)}</span></button>`;
           }).join("")}</div>
-          ${r ? `<div class="explain ${r.correct ? "ok" : "no"}"><b class="res">${r.correct ? "⭕ 정답입니다!" : `❌ 오답입니다. 정답은 ${q.answer + 1}번입니다.`}</b>${md(q.explain)}</div>` : ""}
+          ${r ? `<div class="explain ${r.correct ? "ok" : "no"}"><b class="res">${r.correct ? (r.retry ? "⭕ 재도전 성공!" : "⭕ 정답입니다!") : `❌ 오답입니다. 정답은 ${q.answer + 1}번입니다.`}</b>${md(q.explain)}</div>` : ""}
+          ${r && !r.correct ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-retry="${i}">↺ 해설을 읽었다면, 이 문제 다시 풀기</button></div>` : ""}
         </div>`;
       }).join("")}
       <div class="row"><a class="btn primary" href="#/ch/${ch.id}/predict">출력 예측 문제로 →</a></div>`;
     $$(".opt", host).forEach((b) => (b.onclick = () => {
       const i = Number(b.dataset.q), o = Number(b.dataset.o);
-      rec[i] = { chosen: o, correct: o === ch.quiz[i].answer }; save();
-      toast(rec[i].correct ? "⭕ 정답!" : "❌ 아쉬워요. 해설을 확인해 보세요");
+      S.qretry = S.qretry || {};
+      const rk = `${ch.id}:${i}`;
+      rec[i] = { chosen: o, correct: o === ch.quiz[i].answer, retry: !!S.qretry[rk] }; delete S.qretry[rk]; save();
+      toast(rec[i].correct ? "정답이에요!" : "아쉬워요. 해설을 꼭 읽어 보세요", rec[i].correct ? "happy" : "oops");
+      const y = window.scrollY; tabQuiz(ch, host); window.scrollTo(0, y); refreshCounts(ch);
+    }));
+    $$("[data-retry]", host).forEach((b) => (b.onclick = () => {
+      const i = Number(b.dataset.retry);
+      delete rec[i]; // 아직 답하지 않은 상태로 되돌리고, 재도전 문제임을 기록
+      S.qretry = S.qretry || {}; S.qretry[`${ch.id}:${i}`] = 1;
+      save();
       const y = window.scrollY; tabQuiz(ch, host); window.scrollTo(0, y); refreshCounts(ch);
     }));
     $("#qreset", host).onclick = () => { if (confirm("이 장의 객관식 기록을 지우고 다시 풀까요?")) { S.quiz[ch.id] = {}; save(); tabQuiz(ch, host); refreshCounts(ch); } };
@@ -422,7 +563,7 @@
           <p class="q-text">${md(p.q)}</p>
           <pre class="static">${highlight(p.code)}</pre>
           ${p.stdin ? `<p class="muted" style="font-size:14px">입력값: <code class="inline-code">${esc(p.stdin).replace(/\n/g, " ⏎ ")}</code></p>` : ""}
-          <textarea class="answer" data-i="${i}" placeholder="실행 결과를 그대로 적으세요 (여러 줄 가능)" ${r.correct ? "disabled" : ""}>${esc(r.answer || "")}</textarea>
+          <textarea class="answer" aria-label="${i + 1}번 문제의 실행 결과 답안" data-i="${i}" placeholder="실행 결과를 그대로 적으세요 (여러 줄 가능)" ${r.correct ? "disabled" : ""}>${esc(r.answer || "")}</textarea>
           <div class="row" style="margin-top:10px">
             ${r.correct ? "" : `<button class="btn primary sm" data-check="${i}">제출하기</button>`}
             ${!r.correct && r.tried ? `<button class="btn sm" data-reveal="${i}">정답 보기</button>` : ""}
@@ -440,8 +581,10 @@
       const i = b.dataset.check, ans = $(`textarea[data-i="${i}"]`, host).value;
       if (!ans.trim()) return toast("답을 먼저 적어 주세요");
       const correct = norm(ans) === norm(ch.predict[i].answer);
-      rec[i] = Object.assign(rec[i] || {}, { answer: ans, tried: true, correct: correct && !(rec[i] && rec[i].revealed) ? true : !!(rec[i] && rec[i].correct) });
-      if (correct && rec[i].revealed) toast("정답과 같아요! (정답을 본 뒤라 점수에는 반영되지 않아요)"); else toast(correct ? "⭕ 정답!" : "❌ 다시 생각해 봐요");
+      const was = rec[i] || {};
+      rec[i] = Object.assign(was, { answer: ans, tried: true, correct: correct && !was.revealed ? true : !!was.correct, solvedAfterReveal: !!was.solvedAfterReveal || (correct && !!was.revealed) });
+      if (correct && rec[i].revealed) toast("정답과 같아요! (정답을 본 뒤라 점수에는 반영되지 않아요)", "idle");
+      else toast(correct ? "정확해요! 코드를 잘 읽었어요" : "한 줄씩 변수 값을 적으며 다시 따라가 봐요", correct ? "happy" : "think");
       save(); rerender();
     }));
     $$("[data-reveal]", host).forEach((b) => (b.onclick = () => { const i = b.dataset.reveal; rec[i] = Object.assign(rec[i] || {}, { revealed: true }); save(); rerender(); }));
@@ -450,6 +593,24 @@
       if (el.innerHTML) { el.innerHTML = ""; return; }
       codeBox(el, { code: ch.predict[i].code, stdin: ch.predict[i].stdin });
     }));
+  }
+
+  /* 채점 실패 원인을 초보자 눈높이로 추정 */
+  function diagnose({ t, r }) {
+    const out = norm(r.out), exp = norm(t.expected);
+    if (!r.ok) {
+      if (r.type === "EOFError") return "input()을 테스트 입력 줄 수보다 많이 호출했어요. 입력을 몇 번 받는지 문제의 '입력' 설명과 비교해 보세요.";
+      if (r.type === "Timeout") return "실행이 끝나지 않았어요. 반복문의 조건이 언젠가 거짓이 되는지, break가 실행되는지 확인하세요.";
+      return `${r.line ? r.line + "번째 줄에서 " : ""}${r.type} 오류가 났어요. ${ERR_HELP[r.type] || ""}`;
+    }
+    if (!out) return "아무것도 출력되지 않았어요. print()로 결과를 출력했는지 확인하세요.";
+    if (out.replace(/\s+/g, "") === exp.replace(/\s+/g, "")) return "내용은 맞는데 공백이나 줄바꿈 위치가 달라요. 쉼표(,)로 출력하면 사이에 공백이 자동으로 들어가니 f-문자열로 형식을 정확히 맞춰 보세요.";
+    const ol = out.split("\n"), el = exp.split("\n");
+    if (ol.length > el.length && ol.slice(ol.length - el.length).join("\n") === exp) return "기대 출력 앞에 다른 줄이 더 출력됐어요. 안내 문구는 print()가 아니라 input(\"안내\") 안에 넣어야 채점에 포함되지 않아요.";
+    if (ol.length !== el.length) return `출력 줄 수가 달라요. 기대 출력은 ${el.length}줄인데 내 출력은 ${ol.length}줄이에요.`;
+    const k = ol.findIndex((l, i) => l !== el[i]);
+    if (/^-?\d+(\.\d+)?$/.test(ol[k].split(/[: ]/).pop()) && ol[k].replace(/[\d.-]+/g, "#") === el[k].replace(/[\d.-]+/g, "#")) return `${k + 1}번째 줄의 형식은 맞는데 숫자가 달라요. 계산식이나 소수점 자릿수(%.2f 등)를 확인하세요.`;
+    return `${k + 1}번째 줄부터 달라요. 기대: "${el[k]}" / 내 출력: "${ol[k]}"`;
   }
 
   /* ---------- 코딩 실습 ---------- */
@@ -481,7 +642,7 @@
             <button class="btn ghost sm" id="reset">↺ 처음 코드로</button>
           </div>
           <div id="hintbox"></div>
-          <div id="results">${rec.passed ? `<div class="banner-pass">🎉 이미 통과한 문제입니다. 다른 방법으로도 풀어 보세요!</div>` : ""}</div>
+          <div id="results">${rec.passed ? `<div class="banner-pass">${Mascot.svg("happy", 40)}<span>이미 통과한 문제예요. 다른 방법으로도 풀어 보세요!</span></div>` : ""}</div>
           <div id="solbox"></div>
         </div>
       </div>`;
@@ -503,25 +664,29 @@
       btn.disabled = true; btn.textContent = "⏳ 채점 중...";
       res.innerHTML = Py.status === "ready" ? "" : `<div class="hintbox">파이썬을 준비하는 중입니다... (처음 한 번만 10초 정도 걸려요)</div>`;
       const code = box.editor.value;
+      box.editor.ta.readOnly = true; // 채점 중에는 편집 잠금 (채점한 코드와 저장된 코드가 어긋나지 않도록)
       const results = [];
       for (const t of p.tests) {
         const r = await Py.run(code, { stdin: t.stdin, echo: false, timeout: 5000 });
         results.push({ t, r, pass: r.ok && norm(r.out) === norm(t.expected) });
       }
+      box.editor.ta.readOnly = false;
       const passN = results.filter((x) => x.pass).length, all = passN === results.length;
       rec.attempts = (rec.attempts || 0) + 1;
       if (all && !rec.passed) { rec.passed = true; rec.passedAt = new Date().toISOString(); }
-      rec.code = code; save();
+      save();
+      if (!host.isConnected) { if (all) toast(`${p.title} 통과!`, "cheer"); return; } // 채점 중 다른 화면으로 이동한 경우
       res.innerHTML = `
-        ${all ? `<div class="banner-pass">🎉 모든 테스트 통과! 훌륭해요. (${passN}/${results.length})</div>` : `<div class="banner-fail">${passN}/${results.length}개 통과 — 틀린 테스트의 기대 출력과 내 출력을 비교해 보세요.</div>`}
+        ${all ? `<div class="banner-pass">${Mascot.svg("cheer", 44)}<span>모든 테스트 통과! 훌륭해요. (${passN}/${results.length})</span></div>`
+              : `<div class="banner-fail">${Mascot.svg("think", 44)}<span>${passN}/${results.length}개 통과 — 아래 <b>파이의 진단</b>을 보고 기대 출력과 내 출력을 비교해 보세요.${rec.attempts >= 2 ? ` 막혔다면 <b>💡 힌트</b>를 열어 보는 것도 좋아요.` : ""}</span></div>`}
         <div class="results">${results.map((x, i) => `
           <div class="result ${x.pass ? "pass" : "fail"}"><div class="rh">${x.pass ? "✓" : "✗"} 테스트 ${i + 1}</div>
-          ${x.pass ? "" : `<div class="rb"><div><b>입력</b><pre>${esc(x.t.stdin || "(없음)")}</pre></div><div><b>기대 출력</b><pre>${esc(x.t.expected)}</pre></div><div><b>내 출력</b><pre>${esc(x.r.out || "")}${x.r.ok ? "" : `\n<span style="color:var(--red)">⚠ ${x.r.line ? x.r.line + "번째 줄 · " : ""}${esc(x.r.type)}: ${esc(x.r.msg || "")}</span>\n<span class="muted">💡 ${esc(ERR_HELP[x.r.type] || "")}</span>`}</pre></div></div>`}
+          ${x.pass ? "" : `<div class="diag">${Mascot.svg("think", 26)}<span><b>파이의 진단</b> · ${esc(diagnose(x))}</span></div><div class="rb"><div><b>입력</b><pre>${esc(x.t.stdin || "(없음)")}</pre></div><div><b>기대 출력</b><pre>${esc(x.t.expected)}</pre></div><div><b>내 출력</b><pre>${esc(x.r.out || "")}${x.r.ok ? "" : `\n<span style="color:var(--red)">⚠ ${x.r.line ? x.r.line + "번째 줄 · " : ""}${esc(x.r.type)}: ${esc(x.r.msg || "")}</span>\n<span class="muted">💡 ${esc(ERR_HELP[x.r.type] || "")}</span>`}</pre></div></div>`}
           </div>`).join("")}</div>
         <p class="muted" style="font-size:13px;margin-top:8px">※ 채점할 때는 input()의 안내 문구가 출력되지 않습니다. print()로 출력한 내용만 비교합니다.</p>`;
       btn.disabled = false; btn.textContent = `🧪 채점하기 (테스트 ${p.tests.length}개)`;
       if (all) {
-        toast("🎉 통과!");
+        toast("통과! 멋져요", "cheer");
         $$(".prob-item", host)[cur].classList.add("passed"); $$(".prob-item .st", host)[cur].textContent = "✓";
         refreshCounts(ch);
       }
@@ -533,6 +698,7 @@
     setNav("playground");
     page(null, `
       <div class="section-title"><h2>▶ 자유 실습장</h2><span class="muted">아무 파이썬 코드나 작성하고 실행해 보세요. 코드는 자동 저장됩니다.</span></div>
+      ${Mascot.coach("idle", esc(Mascot.tip()), { cls: "coach-card" })}
       <div id="pg"></div>
       <div class="card" style="margin-top:16px">
         <h3 style="margin:0 0 8px">⌨ 에디터 단축키</h3>
@@ -541,6 +707,7 @@
           <span><code class="inline-code">Tab</code> 들여쓰기 (4칸)</span>
           <span><code class="inline-code">Shift + Tab</code> 내어쓰기</span>
           <span><code class="inline-code">:</code> 뒤 Enter → 자동 들여쓰기</span>
+          <span><code class="inline-code">Esc</code> → <code class="inline-code">Tab</code> 에디터 밖으로 이동</span>
         </div>
         <p class="muted" style="font-size:13.5px;margin:10px 0 0">※ 브라우저 환경이라 turtle, tkinter, winsound, 파일 저장 등은 동작하지 않습니다. 이런 예제는 IDLE에서 실습하세요.</p>
       </div>`);
@@ -559,7 +726,7 @@
       const q = S.quiz[ch.id] || {};
       Object.entries(q).forEach(([i, r]) => { if (!r.correct && ch.quiz[i]) items.push({ ch, kind: "객관식", i: Number(i), r }); });
       const p = S.predict[ch.id] || {};
-      Object.entries(p).forEach(([i, r]) => { if (r.tried && !r.correct && ch.predict[i]) items.push({ ch, kind: "출력예측", i: Number(i), r }); });
+      Object.entries(p).forEach(([i, r]) => { if (r.tried && !r.correct && !r.solvedAfterReveal && ch.predict[i]) items.push({ ch, kind: "출력예측", i: Number(i), r }); });
       ch.coding.forEach((c) => { const r = S.coding[c.id]; if (r?.attempts && !r.passed) items.push({ ch, kind: "코딩", c, r }); });
     });
     page(null, `
@@ -579,7 +746,7 @@
         }
         return `<div class="card q-card wrong"><div class="q-head"><span class="tag">Ch.${it.ch.id}</span><span class="tag green">코딩</span><b>${esc(it.c.title)}</b><span class="muted" style="font-size:13px">시도 ${it.r.attempts}회</span></div>
           <div class="row"><a class="btn sm primary" href="#/ch/${it.ch.id}/coding/${it.c.id}">다시 도전하기 →</a></div></div>`;
-      }).join("") : `<div class="card empty"><div class="big">🎉</div><p>오답이 없어요! 문제를 풀다가 틀린 문제가 생기면 여기에 모입니다.</p></div>`}`);
+      }).join("") : `<div class="card empty">${Mascot.svg("happy", 120)}<p>오답이 없어요! 문제를 풀다가 틀린 문제가 생기면 여기에 모입니다.</p></div>`}`);
     $$("[data-retry]").forEach((b) => (b.onclick = () => {
       const [c, i] = b.dataset.retry.split(":");
       delete S.quiz[c][i]; save();
@@ -618,6 +785,10 @@
           <tfoot><tr><td>합계</td><td>${tRead}/${tSec}</td><td>${tQ}/${tQn}</td><td>${tP}/${tPn}</td><td>${tC}/${tCn}</td><td>${st.pct}%</td></tr></tfoot>
         </table></div>
       </div>
+      <div class="card">
+        <div class="row" style="margin-bottom:14px"><h3 style="margin:0">획득한 배지</h3><span class="muted" style="font-size:14px">${(S.badges || []).length} / ${BADGES.length} · 연속 학습 ${streak()}일 · 학습한 날 ${(S.days || []).length}일</span></div>
+        <div class="badges">${BADGES.map((b) => { const got = (S.badges || []).includes(b.id); return `<div class="badge-item ${got ? "got" : ""}" title="${esc(b.desc)}"><div class="badge-ico">${got ? b.icon : "🔒"}</div><b>${esc(b.name)}</b><span>${esc(b.desc)}</span></div>`; }).join("")}</div>
+      </div>
       <div class="card no-print">
         <h3 style="margin:0 0 6px">학습 기록 관리</h3>
         <p class="muted" style="font-size:14px;margin:0 0 12px">학습 기록은 이 브라우저(localStorage)에만 저장됩니다. 다른 컴퓨터로 옮기려면 내보내기/가져오기를 사용하세요.</p>
@@ -635,10 +806,10 @@
       a.download = `pystart_기록_${S.name || "학생"}.json`; a.click();
     };
     $("#imp").onchange = async (e) => {
-      try { const data = JSON.parse(await e.target.files[0].text()); S = Object.assign(blank(), data); save(); toast("기록을 가져왔어요"); viewReport(); }
+      try { const data = JSON.parse(await e.target.files[0].text()); if (!isObj(data)) throw 0; S = sanitize(data); save(); toast("기록을 가져왔어요"); viewReport(); }
       catch { toast("올바른 기록 파일이 아니에요"); }
     };
-    $("#wipe").onclick = () => { if (confirm("모든 학습 기록을 삭제할까요? 되돌릴 수 없습니다.")) { S = blank(); save(); toast("초기화했습니다"); viewReport(); } };
+    $("#wipe").onclick = () => { if (confirm("모든 학습 기록을 삭제할까요? 되돌릴 수 없습니다.")) { S = sanitize({}); save(); toast("초기화했습니다"); viewReport(); } };
   }
 
   /* ================= 문제은행 (시험 대비) ================= */
@@ -646,7 +817,7 @@
   const bankKey = (it) => `${it.ch}:${it.kind}:${it.i}`;
   const bankItem = (it) => { const ch = chById(it.ch); return ch && (it.kind === "q" ? ch.quiz[it.i] : ch.predict[it.i]); };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const bankState = () => (S.bank = Object.assign({ history: [], wrong: {}, current: null }, S.bank || {}));
+  const bankState = () => (S.bank = Object.assign({ history: [], wrong: {}, mastered: {}, current: null }, S.bank || {}));
   function allBankItems(chs, kinds) {
     const out = [];
     CHAPTERS.filter((c) => chs.includes(c.id)).forEach((c) => {
@@ -662,8 +833,8 @@
   function wrongKeys() {
     const B = bankState(), set = new Set(Object.keys(B.wrong).filter((k) => !EXAM_EXCLUDE.includes(Number(k.split(":")[0]))));
     examChapters().forEach((c) => {
-      Object.entries(S.quiz[c.id] || {}).forEach(([i, r]) => { if (!r.correct) set.add(`${c.id}:q:${i}`); });
-      Object.entries(S.predict[c.id] || {}).forEach(([i, r]) => { if (r.tried && !r.correct) set.add(`${c.id}:p:${i}`); });
+      Object.entries(S.quiz[c.id] || {}).forEach(([i, r]) => { const k = `${c.id}:q:${i}`; if (!r.correct && !B.mastered[k]) set.add(k); });
+      Object.entries(S.predict[c.id] || {}).forEach(([i, r]) => { const k = `${c.id}:p:${i}`; if (r.tried && !r.correct && !r.solvedAfterReveal && !B.mastered[k]) set.add(k); });
     });
     return set;
   }
@@ -757,7 +928,8 @@
                : `<span class="muted" id="ansCnt">${answered()} / ${E.items.length} 답함</span><button class="btn primary sm" id="submit">제출하고 채점하기</button>`}
       </div>
       ${done ? `<div class="card summary-card" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-          <div style="font-size:15px">${res.correct === E.items.length ? "🎉 만점이에요! 시험 준비 완벽해요." : `틀린 문제 <b>${E.items.length - res.correct}개</b>의 해설을 꼭 확인하세요.`}</div><span class="spacer"></span>
+          ${Mascot.svg(res.correct === E.items.length ? "cheer" : res.correct / E.items.length >= 0.7 ? "happy" : "think", 64)}
+          <div style="font-size:15px">${res.correct === E.items.length ? "만점이에요! 시험 준비 완벽해요." : res.correct / E.items.length >= 0.7 ? `좋은 점수예요! 틀린 문제 <b>${E.items.length - res.correct}개</b>만 해설로 정리하면 완벽해요.` : `틀린 문제 <b>${E.items.length - res.correct}개</b>의 해설을 꼭 확인하고, 해당 장의 개념을 한 번 더 복습해 봐요.`}</div><span class="spacer"></span>
           ${res.correct < E.items.length ? `<button class="btn primary sm" id="retryWrong">틀린 문제만 다시 풀기</button>` : ""}
           <a class="btn sm" href="#/bank">새 모의고사</a></div>` : ""}
       ${E.items.map((it, n) => {
@@ -776,7 +948,7 @@
             ${done ? `<div class="explain ${ok ? "ok" : "no"}"><b class="res">${ok ? "정답" : a == null ? `미응답 · 정답은 ${q.answer + 1}번` : `오답 · 정답은 ${q.answer + 1}번`}</b>${md(q.explain)}</div>` : ""}</div>`;
         }
         return `<div class="card q-card ${state}" id="e-${n}">${head}<p class="q-text">${md(q.q)}</p><pre class="static">${highlight(q.code)}</pre>
-          <textarea class="answer" data-n="${n}" placeholder="실행 결과를 그대로 적으세요" ${done ? "disabled" : ""}>${esc(a || "")}</textarea>
+          <textarea class="answer" aria-label="${n + 1}번 문제의 실행 결과 답안" data-n="${n}" placeholder="실행 결과를 그대로 적으세요" ${done ? "disabled" : ""}>${esc(a || "")}</textarea>
           ${done ? `<div class="explain ${ok ? "ok" : "no"}"><b class="res">${ok ? "정답" : "오답 · 정답"}</b>${ok ? "" : `<pre class="bank-ans">${esc(q.answer)}</pre>`}${md(q.explain)}</div>` : ""}</div>`;
       }).join("")}
       ${done ? "" : `<div class="row no-print"><span class="spacer"></span><button class="btn primary" id="submit2">제출하고 채점하기</button></div>`}`);
@@ -805,10 +977,10 @@
         return it.kind === "q" ? a === q.answer : a != null && a.trim() !== "" && norm(a) === norm(q.answer);
       });
       const correct = marks.filter(Boolean).length;
-      E.items.forEach((it, n) => { const k = bankKey(it); if (marks[n]) delete S.bank.wrong[k]; else S.bank.wrong[k] = 1; });
+      bankState(); E.items.forEach((it, n) => { const k = bankKey(it); if (marks[n]) { delete S.bank.wrong[k]; S.bank.mastered[k] = 1; } else { S.bank.wrong[k] = 1; delete S.bank.mastered[k]; } });
       E.submitted = true; E.result = { marks, correct };
       S.bank.history.push({ at: Date.now(), label: E.label, total: E.items.length, correct });
-      save(); toast(`채점 완료: ${correct} / ${E.items.length}`);
+      save(); toast(`채점 완료: ${correct} / ${E.items.length}`, correct === E.items.length ? "cheer" : "idle");
       bankExam(); window.scrollTo(0, 0);
     };
     $("#submit").onclick = submit; $("#submit2").onclick = submit;
@@ -863,7 +1035,7 @@
 
   window.addEventListener("hashchange", route);
   document.addEventListener("DOMContentLoaded", () => {
-    $("#menu").onclick = () => { $("#sidebar")?.classList.toggle("open"); $(".nav").classList.toggle("open"); };
+    $("#menu").onclick = () => { $("#sidebar")?.classList.toggle("open"); const open = $(".nav").classList.toggle("open"); $("#menu").setAttribute("aria-expanded", String(open)); };
     // 첫 화면이 뜬 뒤 백그라운드로 파이썬 미리 불러오기
     setTimeout(() => Py.preload(), 800);
     route();

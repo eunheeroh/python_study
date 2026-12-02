@@ -86,7 +86,12 @@ date = a[:8]
 weather = a[8:]
 print(date)
 print(weather)`, output: "20260413\nSunny",
-          note: ["`a[:8]`은 인덱스 0~7, 총 8글자(날짜)를 잘라낸다.", "`a[8:]`은 인덱스 8부터 끝까지(날씨)를 잘라낸다."] }
+          note: ["`a[:8]`은 인덱스 0~7, 총 8글자(날짜)를 잘라낸다.", "`a[8:]`은 인덱스 8부터 끝까지(날씨)를 잘라낸다."] },
+        { t: "h", text: "for문으로 문자열의 글자 하나씩 꺼내기" },
+        { t: "p", text: "6장에서 리스트의 항목을 for문으로 하나씩 꺼냈듯이, 문자열도 for문에 넣으면 **글자를 하나씩** 꺼낼 수 있다." },
+        { t: "code", code: String.raw`for ch in "PYTHON":
+    print(ch)`, output: "P\nY\nT\nH\nO\nN",
+          note: ["반복할 때마다 변수 `ch`에 'P', 'Y', 'T', ... 가 차례로 대입된다."] }
       ]
     },
     {
@@ -149,13 +154,13 @@ print(h.split())`, output: "2\n4\n-1\na/b/c/d\nHELLO PYTHON\nhello python\nHello
       blocks: [
         { t: "p", text: "**시퀀스(Sequence)**는 *순서가 유지되고, 정수로 인덱싱하며, 길이를 가지는* 자료형이다. 대표적인 시퀀스 자료형은 **문자열, 리스트, 튜플**이다." },
         { t: "code", code: String.raw`# 문자열
-"Hello"
+print("Hello")
 
 # 리스트
-[1, 2, 3, 4, 5]
+print([1, 2, 3, 4, 5])
 
 # 튜플
-(1, 2, 3, 4, 5)`, output: "", note: ["세 자료형 모두 인덱싱·슬라이싱·len()을 똑같이 쓸 수 있다."] },
+print((1, 2, 3, 4, 5))`, output: "Hello\n[1, 2, 3, 4, 5]\n(1, 2, 3, 4, 5)", note: ["세 자료형 모두 인덱싱·슬라이싱·len()을 똑같이 쓸 수 있다."] },
         { t: "p", text: "**리스트(list)**는 여러 개의 자료를 하나로 묶어서 처리하는 자료형이다. 항목(item)들을 쉼표(`,`)로 구분하여 **대괄호 `[ ]`** 안에 넣는다. 각 항목에는 0부터 시작하는 인덱스가 붙는다." },
         { t: "p", text: "형식: `리스트명 = [요소1, 요소2, 요소3, ...]`" },
         { t: "code", code: String.raw`a = []                                 # 비어있는 리스트
@@ -185,7 +190,14 @@ print(coffee_shops.index('투썸플레이스'))  # 2
 
 # 리스트 뒤에서부터 인덱싱
 print(coffee_shops[-1])  # 빽다방`, output: "['스타벅스', '이디야 커피', '투썸플레이스', '카페베네', '커피빈', '공차', '빽다방']\n스타벅스\n이디야 커피\n투썸플레이스\n카페베네\n['이디야 커피', '투썸플레이스', '카페베네', '커피빈']\n2\n빽다방",
-          note: ["슬라이싱 `[1:5]`의 결과는 인덱스 1~4의 항목을 담은 **새 리스트**이다."] }
+          note: ["슬라이싱 `[1:5]`의 결과는 인덱스 1~4의 항목을 담은 **새 리스트**이다."] },
+        { t: "tip", text: "**in / not in 연산자**: `값 in 리스트`는 리스트(또는 문자열)에 그 값이 있으면 `True`, 없으면 `False`이다. `not in`은 그 반대이다. 예: `'공차' in coffee_shops` → True. if문과 함께 `if 값 in 리스트:`처럼 자주 쓴다." },
+        { t: "code", code: String.raw`coffee_shops = ['스타벅스', '공차', '빽다방']
+print('공차' in coffee_shops)
+print('커피빈' in coffee_shops)
+print('커피빈' not in coffee_shops)
+print('th' in "Python")`, output: "True\nFalse\nTrue\nTrue",
+          note: ["문자열에서는 `'th' in \"Python\"`처럼 글자(또는 글자 묶음)가 들어 있는지 확인한다."] }
       ]
     },
     {
@@ -466,6 +478,20 @@ if target in names:
     print(names)
     print(f"남은 인원: {len(names)}명")
 else:
-    print("없는 이름입니다.")` }
+    print("없는 이름입니다.")` },
+    { id: "c7-5", level: 2, title: "문장 다듬기",
+      desc: "영어 문장 한 줄을 입력받아 다음 두 줄을 출력하시오.\n1) 첫째 줄: 양쪽 공백을 지운 문장에서 소문자 `a`의 개수를 `a의 개수: 3` 형식으로 출력한다. **대소문자를 구분**하므로 대문자 `A`는 세지 않는다.\n2) 둘째 줄: 양쪽 공백을 지운 문장을 모두 대문자로 바꿔 출력한다.",
+      inputDesc: "영어 문장 한 줄 (앞뒤에 공백이 있을 수 있음)", outputDesc: "첫째 줄: a의 개수: (소문자 a의 개수)\n둘째 줄: (양쪽 공백을 지운 뒤 대문자로 바꾼 문장)",
+      starter: String.raw`text = input("문장: ")
+# strip(), count(), upper()를 사용하세요
+`,
+      tests: [ { stdin: "  I have a banana  ", expected: "a의 개수: 5\nI HAVE A BANANA" },
+               { stdin: "An Apple", expected: "a의 개수: 0\nAN APPLE" },
+               { stdin: "hello world", expected: "a의 개수: 0\nHELLO WORLD" } ],
+      hint: "`text = text.strip()`으로 공백을 지운 결과를 다시 저장한다. 개수는 `text.count('a')`, 대문자는 `text.upper()`.",
+      solution: String.raw`text = input("문장: ")
+text = text.strip()
+print(f"a의 개수: {text.count('a')}")
+print(text.upper())` }
   ]
 });

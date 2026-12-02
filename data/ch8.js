@@ -50,7 +50,13 @@ registerChapter({
         { t: "code", code: String.raw`hello()          # 아직 정의되지 않은 함수를 호출
 
 def hello():
-    print("안녕하세요!")`, output: "NameError: name 'hello' is not defined" }
+    print("안녕하세요!")`, output: "NameError: name 'hello' is not defined" },
+        { t: "tip", text: "**pass란?** `pass`는 '아무것도 하지 않는다'는 자리표시 명령이다. 함수 본문을 아직 작성하지 않았을 때 비워 두면 오류가 나므로 `pass`를 넣어 둔다. 연습문제 시작 코드에 있는 `pass`는 지우고 그 자리에 코드를 작성하자." },
+        { t: "code", code: String.raw`def todo():
+    pass  # 나중에 작성할 예정
+
+todo()
+print("오류 없이 실행됨")`, output: "오류 없이 실행됨" }
       ]
     },
     {
@@ -268,6 +274,14 @@ def increment_count():
 
 increment_count()        # increment_count 함수 호출`, output: "6",
           note: ["`global count`를 선언하면 이후 함수 안의 count는 외부의 전역변수를 뜻한다.", "따라서 전역변수 5가 6으로 바뀐다."] },
+        { t: "warn", text: "`global` 없이 함수 안에서 `count += 1`만 쓰면 어떻게 될까? `count += 1`은 count에 값을 **대입**하므로 파이썬은 count를 지역변수로 취급한다. 그런데 그 지역변수에는 아직 값이 없으므로 **UnboundLocalError**가 발생한다. 전역변수를 바꾸려면 `global count`가 꼭 필요하다." },
+        { t: "code", code: String.raw`count = 5
+
+def increment_count():
+    count += 1           # global 선언 없이 전역변수를 바꾸려고 하면?
+    print(count)
+
+increment_count()`, output: "UnboundLocalError: cannot access local variable 'count' where it is not associated with a value" },
         { t: "warn", text: "`global`을 자주 쓰면 프로그램 흐름을 따라가기 어려워진다. 가능하면 `return`으로 값을 반환하여 전역변수를 수정하는 방식을 권장한다. global은 꼭 필요할 때만 신중히 사용하자." }
       ]
     },
@@ -380,7 +394,7 @@ def change():
     print(x)
 
 change()
-print(x)`, options: ["50 50", "100 100", "50 100", "100 50", "오류 발생"], answer: 2,
+print(x)`, options: ["50 다음 줄에 50", "100 다음 줄에 100", "50 다음 줄에 100", "100 다음 줄에 50", "오류 발생"], answer: 2,
       explain: "함수 안의 x = 50은 지역변수이므로 전역변수 x에는 영향을 주지 않는다. 함수 내부에서는 50, 함수 외부에서는 여전히 전역변수 100이 출력된다." },
     { source: "교재", q: "global 예약어에 대한 설명으로 옳은 것은?", options: ["함수 내부에서만 사용 가능한 지역변수를 선언한다.", "함수 내부에서 전역변수를 사용·수정하겠다는 것을 선언한다.", "전역변수를 삭제한다.", "함수를 전역적으로 실행한다.", "모든 변수를 문자열로 변환한다."], answer: 1,
       explain: "global은 함수 내부에서 전역변수를 단순히 읽는 것이 아니라 수정까지 하고자 할 때 사용한다. 이 예약어가 없으면 함수 내부에서 같은 이름에 값을 대입하는 순간 지역변수가 새로 만들어진다." },
@@ -529,6 +543,34 @@ print(f"모음의 개수는 {count_vowel(text)}개")
     return count
 
 text = input()
-print(f"모음의 개수는 {count_vowel(text)}개")` }
+print(f"모음의 개수는 {count_vowel(text)}개")` },
+    { id: "c8-5", level: 2, title: "가변 매개변수로 평균 구하기",
+      desc: "점수를 몇 개든 받을 수 있는 가변 매개변수 함수 `average(*scores)`를 완성하시오. 이 함수는 전달된 점수들의 **평균을 반환**한다. 프로그램은 점수 3개를 한 줄에 하나씩 입력받아\n1) 첫째 줄에 세 점수 모두의 평균을\n2) 둘째 줄에 앞의 두 점수만의 평균을\n`평균: 80.0` 형식(소수점 아래 한 자리)으로 출력한다. 출력 코드는 시작 코드에 이미 있으므로 함수만 완성하면 된다.",
+      inputDesc: "3줄: 정수 점수 a, b, c", outputDesc: "첫째 줄: 평균: (a, b, c의 평균, 소수점 아래 한 자리)\n둘째 줄: 평균: (a, b의 평균, 소수점 아래 한 자리)",
+      starter: String.raw`def average(*scores):
+    # 여기에 코드를 작성하세요 (평균을 return)
+    pass
+
+a = int(input())
+b = int(input())
+c = int(input())
+print(f"평균: {average(a, b, c):.1f}")
+print(f"평균: {average(a, b):.1f}")
+`,
+      tests: [ { stdin: "90\n80\n70", expected: "평균: 80.0\n평균: 85.0" },
+               { stdin: "100\n55\n60", expected: "평균: 71.7\n평균: 77.5" },
+               { stdin: "0\n0\n0", expected: "평균: 0.0\n평균: 0.0" } ],
+      hint: "`scores`는 튜플이므로 `for s in scores:`로 하나씩 더해 total을 구하고, `return total / len(scores)`로 평균을 돌려준다.",
+      solution: String.raw`def average(*scores):
+    total = 0
+    for s in scores:
+        total += s
+    return total / len(scores)
+
+a = int(input())
+b = int(input())
+c = int(input())
+print(f"평균: {average(a, b, c):.1f}")
+print(f"평균: {average(a, b):.1f}")` }
   ]
 });

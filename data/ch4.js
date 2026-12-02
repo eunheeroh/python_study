@@ -69,16 +69,15 @@ print(not (age == 20))`, output: "False\nTrue\nTrue",
         ] },
         { t: "h", text: "기본 문법" },
         { t: "p", text: "`if` 조건문은 가장 기본적인 조건문으로, 조건이 참(True)일 때만 명령문을 실행한다. 조건이 거짓(False)이면 명령문을 건너뛰고 다음 코드로 넘어간다." },
-        { t: "code", code: String.raw`if 조건문 :
+        { t: "code", code: String.raw`if 조건식 :
     명령문1`, noCheck: true },
         { t: "list", items: [
-          "조건문 뒤에 **콜론(`:`)**을 반드시 붙여야 한다.",
-          "조건문에 괄호를 사용할 수 있다. 예: `if (rain >= 60):`",
+          "조건식 뒤에 **콜론(`:`)**을 반드시 붙여야 한다.",
+          "조건식에 괄호를 사용할 수 있다. 예: `if (rain >= 60):`",
           "실행할 명령문은 반드시 **들여쓰기**(Tab 또는 공백 4칸)를 해야 한다."
         ] },
         { t: "h", text: "[4-1.py] 날씨에 따른 판단 — 비 올 확률이 60% 이상이면 우산 챙기기" },
-        { t: "code", code: String.raw`# 기상청 정보
-rain = int(input("오늘 비올 확률은? "))
+        { t: "code", code: String.raw`rain = int(input("오늘 비올 확률은? "))
 
 if rain >= 60 :
     print("우산을 챙겨 가세요.")
@@ -91,7 +90,7 @@ print("오늘도 행복한 하루 되세요")`, stdin: "70",
       title: "4. if ~ else 조건문",
       blocks: [
         { t: "p", text: "`if ~ else` 조건문은 조건이 참일 때와 거짓일 때 각각 다른 명령을 실행한다. 즉, 두 가지 경우를 모두 처리할 수 있다." },
-        { t: "code", code: String.raw`if 조건문 :
+        { t: "code", code: String.raw`if 조건식 :
     명령문-참1
     명령문-참2
 else :
@@ -126,11 +125,11 @@ print("수고하셨습니다")`, stdin: "80",
       title: "5. if ~ elif ~ else 조건문",
       blocks: [
         { t: "p", text: "`if ~ elif ~ else` 조건문은 여러 조건을 **위에서부터 순서대로** 검사하여, 처음으로 참이 되는 조건의 명령문만 실행한다. `elif`는 *else if*의 줄임말로, 앞의 조건이 거짓일 때 다음 조건을 검사한다. 어떤 조건에도 해당하지 않으면 `else` 블록이 실행된다." },
-        { t: "code", code: String.raw`if 조건문1 :
+        { t: "code", code: String.raw`if 조건식1 :
     명령문1
-elif 조건문2 :
+elif 조건식2 :
     명령문2
-elif 조건문3 :
+elif 조건식3 :
     명령문3
 ...
 else :
@@ -290,7 +289,7 @@ print(f"{name}님의 타자 시간: {es:.2f}초")`, noCheck: true,
     "비교 연산자 `==`, `!=`, `>`, `>=`, `<`, `<=`의 결과는 `True` 또는 `False`(bool 타입)이다.",
     "`=`는 대입, `==`는 같은지 비교. 헷갈리지 말자!",
     "`and`는 모두 참일 때, `or`는 하나라도 참일 때 True. `not`은 참/거짓을 뒤집는다.",
-    "조건문 뒤에는 콜론(`:`), 실행할 명령문은 들여쓰기! 들여쓰기가 끝나면 블록도 끝난다.",
+    "조건식 뒤에는 콜론(`:`), 실행할 명령문은 들여쓰기! 들여쓰기가 끝나면 블록도 끝난다.",
     "`if`(한 가지) → `if~else`(두 가지) → `if~elif~else`(여러 가지). elif는 위에서부터 순서대로 검사한다.",
     "`import random` 후 `random.randint(a, b)`는 a 이상 b 이하 정수, `random.choice(리스트)`는 무작위 요소 하나.",
     "`time.time()`으로 시작·종료 시각의 차이를 구해 걸린 시간을 잴 수 있다."
@@ -305,7 +304,7 @@ print(x == y)`, options: ["True", "False", "10", "20", "오류 발생"], answer:
     { source: "교재", q: "논리 연산자 `and`의 결과가 True가 되려면?", options: ["조건 중 하나만 참이면 된다", "모든 조건이 참이어야 한다", "모든 조건이 거짓이어야 한다", "조건이 하나만 있어야 한다", "조건이 없어도 된다"], answer: 1,
       explain: "and 연산자는 모든 조건이 참이어야 True를 반환한다." },
     { source: "교재", q: "if 조건문에서 반드시 사용해야 하는 기호는?", options: ["세미콜론(;)", "콜론(:)", "마침표(.)", "쉼표(,)", "물음표(?)"], answer: 1,
-      explain: "if 조건문 뒤에는 반드시 콜론(:)을 붙여야 한다." },
+      explain: "if의 조건식 뒤에는 반드시 콜론(:)을 붙여야 한다." },
     { source: "교재", q: "다음 코드의 실행 결과는?", code: String.raw`temp = 25
 if temp >= 20:
     print("A")
@@ -394,7 +393,7 @@ else:
       starter: String.raw`height = int(input("키: "))
 age = int(input("나이: "))
 `,
-      tests: [ { stdin: "150\n12", expected: "탑승 가능" }, { stdin: "135\n12", expected: "탑승 불가" }, { stdin: "140\n9", expected: "탑승 불가" } ],
+      tests: [ { stdin: "150\n12", expected: "탑승 가능" }, { stdin: "135\n12", expected: "탑승 불가" }, { stdin: "140\n9", expected: "탑승 불가" }, { stdin: "140\n10", expected: "탑승 가능" }, { stdin: "160\n10", expected: "탑승 가능" } ],
       hint: "두 조건을 모두 만족해야 하므로 `and`를 사용한다. '이상'은 `>=`이다.",
       solution: String.raw`height = int(input("키: "))
 age = int(input("나이: "))
@@ -407,7 +406,7 @@ else:
       inputDesc: "점수(정수) 하나", outputDesc: "(점수)점: (학점)",
       starter: String.raw`score = int(input("점수: "))
 `,
-      tests: [ { stdin: "95", expected: "95점: A" }, { stdin: "85", expected: "85점: B" }, { stdin: "70", expected: "70점: C" }, { stdin: "60", expected: "60점: D" }, { stdin: "42", expected: "42점: F" } ],
+      tests: [ { stdin: "95", expected: "95점: A" }, { stdin: "90", expected: "90점: A" }, { stdin: "85", expected: "85점: B" }, { stdin: "80", expected: "80점: B" }, { stdin: "70", expected: "70점: C" }, { stdin: "60", expected: "60점: D" }, { stdin: "42", expected: "42점: F" } ],
       hint: "if~elif~else로 큰 기준(90)부터 차례로 검사해 학점을 변수에 저장한 뒤 f-문자열로 출력한다.",
       solution: String.raw`score = int(input("점수: "))
 if score >= 90:
@@ -427,7 +426,7 @@ print(f"{score}점: {grade}")` },
       starter: String.raw`age = int(input("나이: "))
 count = int(input("인원: "))
 `,
-      tests: [ { stdin: "5\n2", expected: "총 관람료: 10000원" }, { stdin: "70\n1", expected: "총 관람료: 5000원" }, { stdin: "15\n3", expected: "총 관람료: 24000원" }, { stdin: "30\n2", expected: "총 관람료: 24000원" } ],
+      tests: [ { stdin: "5\n2", expected: "총 관람료: 10000원" }, { stdin: "70\n1", expected: "총 관람료: 5000원" }, { stdin: "15\n3", expected: "총 관람료: 24000원" }, { stdin: "30\n2", expected: "총 관람료: 24000원" }, { stdin: "8\n1", expected: "총 관람료: 8000원" }, { stdin: "65\n2", expected: "총 관람료: 10000원" }, { stdin: "20\n1", expected: "총 관람료: 12000원" } ],
       hint: "첫 조건은 `age < 8 or age >= 65`, 두 번째는 `elif age < 20`으로 쓸 수 있다. 요금을 변수에 저장한 뒤 인원과 곱한다.",
       solution: String.raw`age = int(input("나이: "))
 count = int(input("인원: "))
@@ -437,6 +436,24 @@ elif age < 20:
     price = 8000
 else:
     price = 12000
-print(f"총 관람료: {price * count}원")` }
+print(f"총 관람료: {price * count}원")` },
+    { id: "c4-5", level: 2, title: "로그인 확인",
+      desc: "아이디와 비밀번호를 차례로 입력받는다. 아이디가 `python`이 아니면 `없는 아이디`, 아이디는 맞지만 비밀번호가 `1234`가 아니면 `비밀번호 오류`, 둘 다 맞으면 `로그인 성공`을 출력하시오.",
+      inputDesc: "첫째 줄: 아이디\n둘째 줄: 비밀번호", outputDesc: "없는 아이디 / 비밀번호 오류 / 로그인 성공 중 하나",
+      starter: String.raw`user_id = input("아이디: ")
+pw = input("비밀번호: ")
+# 여기에 코드를 작성하세요
+`,
+      tests: [ { stdin: "python\n1234", expected: "로그인 성공" }, { stdin: "python\n0000", expected: "비밀번호 오류" }, { stdin: "java\n1234", expected: "없는 아이디" } ],
+      hint: "input()은 문자열을 돌려주므로 비밀번호도 문자열 `\"1234\"`와 `==`로 비교한다. 아이디를 먼저 검사하고, 아이디가 맞을 때 그 안에서(중첩 if) 비밀번호를 검사한다. `!=`를 쓰면 '같지 않다'를 검사할 수 있다.",
+      solution: String.raw`user_id = input("아이디: ")
+pw = input("비밀번호: ")
+if user_id != "python":
+    print("없는 아이디")
+else:
+    if pw == "1234":
+        print("로그인 성공")
+    else:
+        print("비밀번호 오류")` }
   ]
 });

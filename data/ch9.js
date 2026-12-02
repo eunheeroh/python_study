@@ -31,7 +31,8 @@ print(person)`, output: "{'name': '홍길동', 'age': 20, 'city': 'Seoul'}" },
           ["Key (키)", "\"name\", \"age\", \"city\""],
           ["Value (값)", "\"홍길동\", 20, \"Seoul\""]
         ] },
-        { t: "tip", text: "**리스트와 딕셔너리, 무엇이 다를까?** 리스트는 `[0, 1, 2, ...]`처럼 순서(인덱스)로 데이터에 접근한다. 딕셔너리는 의미 있는 키로 접근하므로 코드의 의미가 더 명확해진다. `student[0]` 대신 `student[\"name\"]`이라고 쓰면 무엇을 뜻하는지 한눈에 보인다." }
+        { t: "tip", text: "**리스트와 딕셔너리, 무엇이 다를까?** 리스트는 `[0, 1, 2, ...]`처럼 순서(인덱스)로 데이터에 접근한다. 딕셔너리는 의미 있는 키로 접근하므로 코드의 의미가 더 명확해진다. `student[0]` 대신 `student[\"name\"]`이라고 쓰면 무엇을 뜻하는지 한눈에 보인다." },
+        { t: "tip", text: "**딕셔너리에도 순서가 있을까?** 딕셔너리는 인덱스 번호로 값을 꺼낼 수는 없지만, 파이썬 3.7부터는 키를 **추가한 순서**를 기억한다. 그래서 딕셔너리를 출력하거나 `items()`로 반복하면 처음 넣은 순서대로 나온다." }
       ]
     },
     {
@@ -348,7 +349,7 @@ print(person["name"])`, options: ["Kim", "name", "20", "'Kim'", "KeyError"], ans
     { source: "교재", q: "딕셔너리에 이미 존재하는 키에 새로운 값을 대입하면 어떻게 되는가?", options: ["오류가 발생한다.", "새로운 키가 추가된다.", "기존 값이 새로운 값으로 덮어쓰기 된다.", "아무런 변화가 없다.", "두 값이 리스트로 합쳐진다."], answer: 2,
       explain: "이미 존재하는 키에 값을 대입하면 기존 값이 새 값으로 덮어쓰기 된다. 즉, 동일한 문법으로 '추가'와 '수정'이 모두 가능하다." },
     { source: "교재", q: "딕셔너리에서 특정 키-값 쌍을 삭제할 때 사용하는 키워드는?", options: ["remove", "delete", "pop", "del", "clear"], answer: 3,
-      explain: "`del 딕셔너리[키]` 형식으로 작성하면 해당 키-값 쌍이 삭제된다. remove나 delete는 딕셔너리 삭제 키워드가 아니다." },
+      explain: "`del 딕셔너리[키]` 형식으로 작성하면 해당 키-값 쌍이 삭제된다. remove나 delete는 딕셔너리 삭제 키워드가 아니다. pop()은 `d.pop(키)`처럼 메서드로 삭제할 수도 있지만, '키워드'는 del이다." },
     { source: "교재", q: "딕셔너리의 모든 키를 반환하는 함수는?", options: ["values()", "items()", "keys()", "get()", "clear()"], answer: 2,
       explain: "keys()는 모든 키를, values()는 모든 값을, items()는 (키, 값) 튜플의 모음을 반환한다." },
     { source: "교재", q: "다음 코드의 실행 결과로 옳은 것은?", code: String.raw`d = {"a": 1, "b": 2, "a": 3}
@@ -426,7 +427,7 @@ count = {}
       tests: [ { stdin: "사과 바나나 사과 포도 사과 바나나", expected: "사과: 3\n바나나: 2\n포도: 1" },
                { stdin: "a b c a", expected: "a: 2\nb: 1\nc: 1" },
                { stdin: "hello", expected: "hello: 1" } ],
-      hint: "단어가 이미 키로 있으면 값에 1을 더하고, 없으면 `count[word] = 1`로 추가한다. `count.get(word, 0) + 1`을 써도 된다. 출력은 `for k, v in count.items():`",
+      hint: "단어가 이미 키로 있으면 값에 1을 더하고, 없으면 `count[word] = 1`로 추가한다. `count.get(word, 0) + 1`을 써도 된다. 딕셔너리는 키를 추가한 순서를 기억하므로 `for k, v in count.items():`로 출력하면 처음 등장한 순서대로 나온다.",
       solution: String.raw`sentence = input()
 words = sentence.split()
 count = {}
@@ -435,7 +436,7 @@ for word in words:
 for k, v in count.items():
     print(f"{k}: {v}")` },
     { id: "c9-3", level: 2, title: "학생 성적표 만들기",
-      desc: "학생 수 n을 입력받고, 이어서 n줄에 걸쳐 `이름 점수`를 입력받아 딕셔너리에 저장하시오. 점수를 받아 등급을 돌려주는 함수 `grade(score)`를 정의하여(90 이상 A, 80 이상 B, 70 이상 C, 그 외 F), 입력 순서대로 `이름: 점수점 (등급)`을 출력하고, 마지막 줄에 `평균: 00.0`(소수점 첫째 자리)을 출력하시오.",
+      desc: "학생 수 n을 입력받고, 이어서 n줄에 걸쳐 `이름 점수`를 입력받아 딕셔너리에 저장하시오. 점수를 받아 등급을 돌려주는 함수 `grade(score)`를 정의하여(90 이상 A, 80 이상 B, 70 이상 C, 그 외 F), 입력 순서대로 `이름: 점수점 (등급)`을 출력하고, 마지막 줄에 `평균: 81.3`처럼 소수점 아래 한 자리까지 출력하시오. (이름은 서로 다르다)",
       inputDesc: "첫째 줄: 학생 수 n\n다음 n줄: 이름 점수(정수), 공백으로 구분", outputDesc: "n줄: 이름: 점수점 (등급)\n마지막 줄: 평균: (소수점 첫째 자리)",
       starter: String.raw`def grade(score):
     # 등급을 돌려주는 함수를 완성하세요
@@ -446,7 +447,7 @@ scores = {}
 `,
       tests: [ { stdin: "3\n홍길동 95\n김수지 82\n박지아 67", expected: "홍길동: 95점 (A)\n김수지: 82점 (B)\n박지아: 67점 (F)\n평균: 81.3" },
                { stdin: "2\nKim 70\nLee 90", expected: "Kim: 70점 (C)\nLee: 90점 (A)\n평균: 80.0" } ],
-      hint: "`name, s = input().split()`으로 나누고 `scores[name] = int(s)`로 저장한다. 평균은 `sum(scores.values()) / len(scores)`, 출력은 `f\"{avg:.1f}\"`.",
+      hint: "`name, s = input().split()`으로 나누고 `scores[name] = int(s)`로 저장한다. 평균은 for문으로 값들을 더한 합계를 `len(scores)`로 나눈다. (참고: 내장 함수 `sum(scores.values())`로도 합계를 구할 수 있다) 출력은 `f\"{avg:.1f}\"`.",
       solution: String.raw`def grade(score):
     if score >= 90:
         return "A"
@@ -466,10 +467,13 @@ for i in range(n):
 for name, score in scores.items():
     print(f"{name}: {score}점 ({grade(score)})")
 
-avg = sum(scores.values()) / len(scores)
+total = 0
+for score in scores.values():
+    total += score
+avg = total / len(scores)
 print(f"평균: {avg:.1f}")` },
     { id: "c9-4", level: 3, title: "명령어로 움직이는 한-영 사전",
-      desc: "초기 사전 `dictionary = {\"사과\": \"apple\", \"포도\": \"grape\"}`가 있다. 명령을 한 줄씩 입력받아 처리하고, `end`가 입력되면 마지막으로 사전의 단어 수를 `단어 수: N` 형식으로 출력하고 종료하시오. 각 명령은 함수로 만들어 처리하는 것을 권장한다.\n\n- `add 한글 영어` : 한글 단어가 이미 있으면 `이미 존재하는 단어입니다.`, 없으면 추가하고 `추가 완료`\n- `del 한글` : 있으면 삭제하고 `삭제 완료`, 없으면 `존재하지 않는 단어입니다.`\n- `find 한글` : 있으면 `한글 : 영어`, 없으면 `단어를 찾을 수 없습니다.`",
+      desc: "초기 사전 `dictionary = {\"사과\": \"apple\", \"포도\": \"grape\"}`가 있다. 명령을 한 줄씩 입력받아 처리하고, `end`가 입력되면 마지막으로 사전의 단어 수를 `단어 수: N` 형식으로 출력하고 종료하시오. 각 명령은 함수로 만들어 처리하는 것을 권장한다.\n\n- `add 한글 영어` : 한글 단어가 이미 있으면 `이미 존재하는 단어입니다.`, 없으면 추가하고 `추가 완료`\n- `del 한글` : 있으면 삭제하고 `삭제 완료`, 없으면 `존재하지 않는 단어입니다.`\n- `find 한글` : 있으면 `한글 : 영어` (**콜론 앞뒤에 공백 한 칸**, 예: `사과 : apple`), 없으면 `단어를 찾을 수 없습니다.`",
       inputDesc: "여러 줄의 명령 (마지막 줄은 end)", outputDesc: "명령마다 결과 한 줄, 마지막에 단어 수: N",
       starter: String.raw`dictionary = {"사과": "apple", "포도": "grape"}
 

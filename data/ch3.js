@@ -68,6 +68,7 @@ print("%s(%d)의 국어점수: %.2f"%("숭실이", intID, 90))`,
           ["%f", "실수형 숫자를 출력한다."],
           ["%.2f", "소수점 둘째 자리까지 표현한다. (2는 자릿수)"]
         ] },
+        { t: "tip", text: "`round()`는 끝자리 0을 표시하지 않으므로(예: `round(855.298, 2)` → 855.3) 자릿수를 맞춰 출력할 때는 `%.2f`를 쓴다." },
         { t: "h", text: "f-string 포매팅" },
         { t: "p", text: "문자열 앞에 `f`를 붙이고, 이전에 만든 변수를 중괄호 `{}` 안에 넣으면 그 값이 들어간다. 중괄호 안에서 `+`, `-` 같은 **수식도 사용할 수 있어** 매우 편리하다." },
         { t: "h", text: "[소스코드 3-2] 문자열 연결, 콤마, f-string 비교" },
@@ -380,7 +381,7 @@ month = int(input())
 day = int(input())
 print(year, month, day, sep="/")` },
     { id: "c3-2", level: 1, title: "원의 넓이와 둘레",
-      desc: "원의 반지름(실수)을 입력받아 넓이와 둘레를 **소수점 둘째 자리까지** 출력하시오. 원주율은 `pi = 3.141592`를 사용한다. (넓이 = pi × r², 둘레 = 2 × pi × r)",
+      desc: "원의 반지름(실수)을 입력받아 넓이와 둘레를 **소수점 둘째 자리까지** 출력하시오. 원주율은 `pi = 3.141592`를 사용한다. (넓이 = pi × r², 둘레 = 2 × pi × r) **반드시 소수점 둘째 자리까지 0을 포함해 표시**한다 (예: 855.30). `%.2f`를 사용하자.",
       inputDesc: "반지름(실수) 하나", outputDesc: "첫째 줄: 넓이: (소수 둘째 자리)\n둘째 줄: 둘레: (소수 둘째 자리)",
       starter: String.raw`radius = float(input())
 pi = 3.141592
@@ -431,6 +432,20 @@ print(f"50000원: {b50000}장")
 print(f"10000원: {b10000}장")
 print(f"5000원: {b5000}장")
 print(f"1000원: {b1000}장")
-print(f"남은 금액: {money}원")` }
+print(f"남은 금액: {money}원")` },
+    { id: "c3-5", level: 1, title: "end로 한 줄에 출력하기",
+      desc: "이름과 학과를 차례로 입력받아, `print()`를 **두 번** 사용하되 첫 번째 print의 `end` 파라미터를 이용해 `홍길동 / 경영학과` 형식으로 한 줄에 출력하시오.",
+      inputDesc: "첫째 줄: 이름\n둘째 줄: 학과", outputDesc: "이름 / 학과",
+      starter: String.raw`name = input()
+major = input()
+print(name)
+print(major)
+`,
+      tests: [ { stdin: "홍길동\n경영학과", expected: "홍길동 / 경영학과" }, { stdin: "김파이\n국문학과", expected: "김파이 / 국문학과" } ],
+      hint: "첫 번째 print에 `end=\" / \"`를 지정하면 줄바꿈 대신 ` / `가 붙어 다음 출력이 같은 줄에 이어진다.",
+      solution: String.raw`name = input()
+major = input()
+print(name, end=" / ")
+print(major)` }
   ]
 });

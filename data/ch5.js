@@ -22,7 +22,7 @@ registerChapter({
         { t: "list", items: [
           "반복할 명령문은 반드시 **들여쓰기(indentation)**하여 작성한다.",
           "들여쓰기가 되어 있지 않은 코드는 while문의 반복 대상에 포함되지 않는다.",
-          "실행 흐름: 조건식 검사 → 참이면 명령문 A 실행 → 다시 조건식 검사 → … → 거짓이 되면 반복 종료 후 명령문 B 실행"
+          "실행 흐름: 조건식 검사 → 참이면 들여쓰기된 명령문 실행 → 다시 조건식 검사 → … → 거짓이 되면 반복을 끝내고 while문 다음 코드 실행"
         ] },
         { t: "h", text: "[소스코드 5-1] 1부터 4까지 출력하기" },
         { t: "code", code: String.raw`i = 1
@@ -373,6 +373,21 @@ while True:
         print("DOWN")
     else:
         print(f"정답! {count}번 만에 맞혔습니다.")
-        break` }
+        break` },
+    { id: "c5-5", level: 1, title: "3의 배수 한 줄에 출력하기",
+      desc: "정수 n을 입력받아 1부터 n까지의 수 중 **3의 배수만** 한 줄에 공백으로 구분해 출력하시오. (**while문**과 `print(..., end=\" \")`를 사용해 보자.) 3의 배수가 하나도 없으면 아무것도 출력하지 않는다.",
+      inputDesc: "정수 n (1 이상)", outputDesc: "3의 배수를 한 줄에 공백으로 구분하여 출력 (예: 3 6 9)",
+      starter: String.raw`n = int(input())
+i = 1
+# 여기에 while문을 작성하세요
+`,
+      tests: [ { stdin: "10", expected: "3 6 9" }, { stdin: "15", expected: "3 6 9 12 15" }, { stdin: "2", expected: "" } ],
+      hint: "`while i <= n:` 안에서 `if i % 3 == 0:`이면 `print(i, end=\" \")`로 출력하고, 조건과 관계없이 `i += 1`로 i를 증가시킨다. 줄 끝에 남는 공백은 채점에 영향을 주지 않는다.",
+      solution: String.raw`n = int(input())
+i = 1
+while i <= n:
+    if i % 3 == 0:
+        print(i, end=" ")
+    i += 1` }
   ]
 });

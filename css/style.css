@@ -497,3 +497,42 @@ pre.bank-ans { margin: 6px 0; font-family: var(--mono); background: var(--canvas
 .bank-q details .explain { margin-top: 8px; }
 @media (max-width: 767px) { .bank-stats { grid-template-columns: 1fr 1fr; } .exam-bar { top: 64px; } }
 @media print { .bank-q { break-inside: avoid; } .bank-q details summary { display: none; } .bank-q details:not([open]) { display: none; } }
+
+/* ---------- 학습 도우미 캐릭터 "파이" ---------- */
+.mascot { display: block; flex-shrink: 0; overflow: visible; }
+.coach { display: flex; align-items: flex-end; gap: 14px; }
+.coach .bubble { position: relative; background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--r-lg); padding: 12px 16px; font-size: 15px; line-height: 1.6; color: var(--charcoal); box-shadow: var(--e1); flex: 1; margin-bottom: 10px; }
+.coach .bubble::before { content: ""; position: absolute; left: -7px; bottom: 18px; width: 12px; height: 12px; background: var(--canvas); border-left: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); transform: rotate(45deg); }
+.coach-name { display: block; font-size: 12px; color: var(--brand-green-dark); letter-spacing: .5px; margin-bottom: 2px; }
+.coach-card { background: var(--surface); border-radius: var(--r-lg); padding: 14px 18px 4px; margin-bottom: 20px; }
+.today { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin: -24px 0 40px; background: linear-gradient(90deg, var(--brand-green-soft), var(--canvas) 70%); border-color: #bfdbfe; }
+.today .coach { flex: 1; min-width: 280px; }
+.today .bubble { background: transparent; border: 0; box-shadow: none; padding: 0 0 6px; }
+.today .bubble::before { display: none; }
+.today-title { font-size: 18px; font-weight: 600; color: var(--ink); margin: 2px 0 4px; }
+.mockup { position: relative; overflow: visible; }
+.mockup-mascot { position: absolute; right: -18px; top: -62px; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .35)); animation: bob 3.2s ease-in-out infinite; }
+.mockup-mascot .mascot { filter: drop-shadow(0 0 1px rgba(255, 255, 255, .5)); }
+@keyframes bob { 50% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .mockup-mascot { animation: none; } }
+.toast.with-mascot { display: flex; align-items: center; gap: 10px; padding: 8px 20px 8px 10px; }
+.toast .mascot { filter: drop-shadow(0 0 1px rgba(255, 255, 255, .6)); }
+.banner-pass, .banner-fail { display: flex; align-items: center; gap: 12px; padding-top: 8px; padding-bottom: 8px; }
+.banner-fail .mascot, .banner-pass .mascot { margin: -4px 0; }
+.empty .mascot { margin: 0 auto 6px; }
+.diag { padding: 8px 14px; background: var(--warn-bg); color: var(--warn-text); font-size: 13.5px; border-bottom: 1px solid var(--hairline); }
+.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.badge-item { border: 1px solid var(--hairline); border-radius: var(--r-lg); padding: 14px; text-align: center; background: var(--surface); opacity: .55; }
+.badge-item.got { opacity: 1; background: var(--canvas); border-color: #93c5fd; box-shadow: var(--e1); }
+.badge-ico { width: 44px; height: 44px; margin: 0 auto 8px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: var(--hairline-soft); }
+.badge-item.got .badge-ico { background: linear-gradient(135deg, #fff7d1, #ffd43b); box-shadow: 0 0 0 3px #fff, 0 0 0 4px #f5c518; }
+.badge-item b { display: block; font-size: 14px; }
+.badge-item span { font-size: 12px; color: var(--steel); line-height: 1.4; display: block; margin-top: 2px; }
+@media (max-width: 1279px) { .mockup-mascot { top: -50px; right: 0; } }
+@media (max-width: 767px) { .today { margin-top: -28px; } .coach .mascot { width: 56px; height: 56px; } .mockup-mascot .mascot { width: 72px; height: 72px; } }
+@media print { .coach, .today, .mockup-mascot { display: none !important; } }
+
+/* iOS 사파리는 16px 미만 입력창에 초점이 가면 화면을 확대하므로 모바일에서는 16px */
+@media (max-width: 767px) { .editor, .io textarea.stdin, textarea.answer, .bank-select select { font-size: 16px; } }
+.diag { display: flex; align-items: center; gap: 8px; }
+.toast { border: 1px solid rgba(255, 255, 255, .18); }
